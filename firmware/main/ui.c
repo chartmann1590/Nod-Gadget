@@ -61,13 +61,14 @@ static int s_pair_len;
 static uint32_t s_wait_start, s_wake_tick;
 static esp_lcd_panel_handle_t s_panel;
 
-static lv_obj_t *scr_home, *scr_pair, *scr_agents, *scr_tasks, *scr_turn, *scr_appr, *scr_find, *scr_set, *scr_off, *scr_setup, *scr_phone, *scr_update;
+static lv_obj_t *scr_home, *scr_pair, *scr_agents, *scr_tasks, *scr_turn, *scr_appr, *scr_find, *scr_set, *scr_off, *scr_setup, *scr_phone, *scr_update, *scr_question;
 static lv_obj_t *phone_hint, *phone_pin, *phone_forget, *update_arc, *update_label;
 static lv_obj_t *slider_volume, *slider_bright;
 static lv_obj_t *setup_qr, *setup_name;
 static lv_obj_t *home_link, *home_clock, *home_date, *home_avatar, *home_agent, *home_status;
 static lv_obj_t *pair_hint, *pair_code;
 static lv_obj_t *agents_list, *tasks_list;
+static lv_obj_t *home_tasks, *question_title, *question_box, *question_text;
 static lv_obj_t *turn_avatar, *turn_name, *turn_state, *turn_box, *turn_text, *turn_btn_label;
 static lv_obj_t *appr_title, *appr_detail, *appr_state, *appr_yes, *appr_no;
 static lv_obj_t *set_list, *set_volume, *set_bright, *set_sleep, *set_info;
@@ -293,17 +294,41 @@ static void open_agents(lv_event_t *e)
     lv_screen_load(scr_agents);
 }
 
+static void question_clicked(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i >= s_data->task_count) return;
+    lv_label_set_text(question_title, s_data->tasks[i].title);
+    lv_label_set_text(question_text, s_data->tasks[i].question);
+    lv_obj_scroll_to_y(question_box, 0, LV_ANIM_OFF);
+    lv_screen_load(scr_question);
+}
+
+// The home screen tells how many tasks wait for the owner.
+static void refresh_home_tasks(void)
+{
+    int n = 0;
+    for (int i = 0; i < s_data->task_count; i++) n += s_data->tasks[i].question[0] != 0;
+    lv_obj_t *label = lv_obj_get_child(home_tasks, 0);
+    if (n) lv_label_set_text_fmt(label, "Tasks (%d)", n);
+    else lv_label_set_text(label, "Tasks");
+    lv_obj_set_style_bg_color(home_tasks, n ? COL_ACCENT : COL_CARD, 0);
+    lv_obj_set_style_text_color(label, n ? COL_BG : COL_TEXT, 0);
+}
+
 static void fill_tasks(void)
 {
     lv_obj_clean(tasks_list);
     int n = s_have_data ? s_data->task_count : 0;
     for (int i = 0; i < n; i++) {
         const nod_task_t *t = &s_data->tasks[i];
-        lv_obj_t *r = row(tasks_list, !strcmp(t->status, "open"));
-        char sub[64];
-        snprintf(sub, sizeof(sub), "%s - %s", t->agent, !strcmp(t->status, "open") ? "working" : t->status);
+        bool asks = t->question[0];
+        lv_obj_t *r = row(tasks_list, asks || !strcmp(t->status, "open"));
+        char sub[72];
+        snprintf(sub, sizeof(sub), "%s - %s", t->agent, t->when[0] ? t->when : !strcmp(t->status, "open") ? "working" : t->status);
         row_text(r, t->title, COL_TEXT, 22, -14, 306);
-        row_text(r, sub, COL_MUTED, 22, 14, 306);
+        row_text(r, sub, asks ? COL_ACCENT : COL_MUTED, 22, 14, 306);
+        if (asks) lv_obj_add_event_cb(r, question_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
     if (!n) row_text(row(tasks_list, false), "Nothing here yet", COL_MUTED, 22, 0, 306);
 }
@@ -590,7 +615,7 @@ static void build(void)
     lv_obj_t *talk = button(scr_home, "Hold to talk", F28, COL_ACCENT, 0, 285, 340, 90, NULL, NULL);
     lv_obj_set_style_text_color(lv_obj_get_child(talk, 0), COL_BG, 0);
     lv_obj_add_event_cb(talk, talk_event, LV_EVENT_ALL, NULL);
-    button(scr_home, "Tasks", F20, COL_CARD, -70, 372, 128, 56, open_tasks, NULL);
+    home_tasks = button(scr_home, "Tasks", F20, COL_CARD, -70, 372, 128, 56, open_tasks, NULL);
     button(scr_home, "Settings", F20, COL_CARD, 70, 372, 128, 56, open_settings, NULL);
     home_status = text(scr_home, "", F20, COL_MUTED, 410, 230);
 
@@ -628,6 +653,22 @@ static void build(void)
     text(scr_tasks, "Tasks", F28, COL_TEXT, 40, 220);
     tasks_list = list(scr_tasks);
     button(scr_tasks, "Back", F20, COL_CARD, 0, 426, 120, 44, go_home, NULL);
+    scr_question = screen();
+    text(scr_question, "Nod asks", F28, COL_TEXT, 40, 220);
+    question_title = text(scr_question, "", F20, COL_ACCENT, 84, 320);
+    lv_label_set_long_mode(question_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(question_title, lv_font_get_line_height(F20));
+    question_box = list(scr_question);
+    lv_obj_set_height(question_box, 272);
+    lv_obj_align(question_box, LV_ALIGN_TOP_MID, 0, 122);
+    lv_obj_set_scrollbar_mode(question_box, LV_SCROLLBAR_MODE_AUTO);
+    question_text = lv_label_create(question_box);
+    lv_obj_set_width(question_text, 340);
+    lv_label_set_long_mode(question_text, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(question_text, F20, 0);
+    lv_obj_set_style_text_color(question_text, COL_TEXT, 0);
+    lv_obj_set_style_text_align(question_text, LV_TEXT_ALIGN_CENTER, 0);
+    button(scr_question, "Back", F20, COL_CARD, 0, 426, 120, 44, open_tasks, NULL);
 
     // Settings
     scr_set = screen();
@@ -922,6 +963,7 @@ void ui_set_data(const nod_poll_t *poll)
                              memcmp(s_data->tasks, poll->tasks, sizeof(poll->tasks));
         *s_data = *poll; s_have_data = true;
         refresh_home_agent();
+        refresh_home_tasks();
         if (tasks_changed && lv_screen_active() == scr_tasks) fill_tasks();
         show_approval());
 }

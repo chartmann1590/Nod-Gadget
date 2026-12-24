@@ -15,7 +15,8 @@
 //   - Approvals: rows in Nod's existing `approvals` table are surfaced to
 //     the device; a device decision is submitted back through the same
 //     approvalAnswer path the web approval cards use.
-//   - Tasks: rows in Nod's existing `tasks` table for the device's turns.
+//   - Tasks: the list of Nod's own Tasks page (dependencies.taskLedger), with
+//     the upcoming schedules in it.
 //
 // Registration (see ../patches/ in this folder): in src/server/app.ts,
 // inside createApp() next to `registerAudioMessages(app, dependencies)`:
@@ -41,6 +42,7 @@ import { decodeGadgetAudio, encodeGadgetAudio, gadgetAudioType } from './gadget-
 import { gadgetUrl } from './gadget-url.ts';
 import { submitUserMessage } from './thread.ts';
 import type { AppDependencies } from './app.ts';
+import type { Task } from '../shared/contracts.ts';
 
 // Agent avatar PNGs live in public/gadget-avatars/ in the source tree;
 // the production build copies public/ into the web root (dist/web), so
@@ -188,6 +190,66 @@ export function gadgetLiteral(value: string, limit: number): { text: string; com
   return text.length <= limit
     ? { text, complete: true }
     : { text: `${text.slice(0, limit - 3)}...`, complete: false };
+}
+
+// "Today 5:00 PM", "Tomorrow 8:00 AM", "Fri 8:00 AM" or "Jan 3 8:00 AM".
+export function gadgetTime(at: Date, timeZone: string, now = new Date()): string {
+  const local = (date: Date) => date.getTime() + utcOffsetMinutes(timeZone, date) * 60_000;
+  const days = Math.floor(local(at) / 86_400_000) - Math.floor(local(now) / 86_400_000);
+  const show = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(new Date(local(at)));
+  const day =
+    days === 0
+      ? 'Today'
+      : days === 1
+        ? 'Tomorrow'
+        : days > 1 && days < 7
+          ? show({ weekday: 'short' })
+          : show({ month: 'short', day: 'numeric' });
+  // Newer ICU puts a narrow space before AM and PM, which the gadget's font lacks.
+  return `${day} ${show({ hour: 'numeric', minute: '2-digit' }).replace(/\s/g, ' ')}`;
+}
+
+type GadgetTask = {
+  title: string;
+  agentName: string;
+  status: string; // 'open' is shown as working, anything else as it is
+  when?: string; // the next run of a schedule
+  question?: string; // what Nod needs to know, when the status is 'needs you'
+};
+
+const TASK_ROWS = 16;
+
+// Waiting for the owner first, then other open work, schedules and what is over.
+export function gadgetTasks(
+  tasks: Pick<Task, 'title' | 'status' | 'question' | 'now' | 'delegation' | 'botId'>[],
+  schedules: { title: string; nextRun: Date; botId: string | null; running: boolean }[],
+  agents: { id: string; name: string }[],
+  timeZone: string,
+  now = new Date(),
+): GadgetTask[] {
+  const name = (id?: string | null) =>
+    gadgetText(agents.find((agent) => agent.id === id)?.name ?? 'Nod', 30);
+  const rows = tasks.map((task) => ({
+    rank: task.status === 'needs_you' ? 0 : ['done', 'cancelled'].includes(task.status) ? 3 : 1,
+    title: gadgetText(task.title, 90),
+    agentName: task.delegation ? gadgetText(task.delegation.name, 30) : name(task.botId),
+    status: task.status === 'working' ? 'open' : task.status.replace('_', ' '),
+    ...(task.status === 'needs_you'
+      ? { question: gadgetText(task.question || task.now || 'Open this task in Nod.', 600) }
+      : {}),
+  }));
+  const planned = schedules.map((schedule) => ({
+    rank: schedule.running ? 1 : 2,
+    title: gadgetText(schedule.title, 90),
+    agentName: name(schedule.botId),
+    status: schedule.running ? 'open' : 'scheduled',
+    ...(schedule.running ? {} : { when: gadgetTime(schedule.nextRun, timeZone, now) }),
+  }));
+  return [...rows, ...planned]
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, TASK_ROWS)
+    .map(({ rank: _rank, ...row }) => row);
 }
 
 export function utcOffsetMinutes(timeZone: string, at = new Date()): number {
@@ -640,16 +702,6 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
         };
       },
     );
-    // Nod's tasks table tracks state in `state` (open/closed/...), not a
-    // `status` column; map it onto the gadget protocol's status field.
-    const tasks = (
-      await pool.query(
-        `SELECT t.id, t.title, t.state AS status, COALESCE(b.name, 'Nod') AS "agentName" FROM tasks t
-       LEFT JOIN bots b ON b.id = t.bot_id AND b.owner_id = t.owner_id
-       WHERE t.owner_id = $1 ORDER BY (t.state = 'open') DESC, t.created_at DESC LIMIT 12`,
-        [ownerId],
-      )
-    ).rows.map((t: { title: string }) => ({ ...t, title: gadgetText(t.title, 90) }));
     const zone = (
       await pool.query('SELECT time_zone FROM preferences WHERE owner_id = $1', [ownerId])
     ).rows[0]?.time_zone as string | undefined;
@@ -658,6 +710,25 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
       name: gadgetText(agent.name, 30),
       job: gadgetText(agent.job, 60),
     }));
+    const { rows: schedules } = await pool.query<{
+      title: string;
+      nextRun: Date;
+      botId: string | null;
+      running: boolean;
+    }>(
+      `SELECT s.title, s.next_run_at AS "nextRun", s.bot_id AS "botId", EXISTS (
+         SELECT 1 FROM schedule_runs r JOIN turns t ON t.session_id = r.turn_id AND t.owner_id = r.owner_id
+         WHERE r.schedule_id = s.id AND r.owner_id = s.owner_id AND t.status IN ('queued', 'running')) AS running
+       FROM schedules s WHERE s.owner_id = $1 AND s.enabled AND s.next_run_at IS NOT NULL
+       ORDER BY s.next_run_at LIMIT 6`,
+      [ownerId],
+    );
+    const tasks = gadgetTasks(
+      (await dependencies.taskLedger?.()) ?? [],
+      schedules,
+      agents,
+      zone || 'UTC',
+    );
     return {
       commands,
       approvals,

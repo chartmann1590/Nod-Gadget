@@ -337,6 +337,8 @@ int nod_poll(nod_conn_t *c, nod_poll_t *out)
         str(it, "title", t->title, sizeof(t->title));
         str(it, "agentName", t->agent, sizeof(t->agent));
         str(it, "status", t->status, sizeof(t->status));
+        str(it, "when", t->when, sizeof(t->when));
+        str(it, "question", t->question, sizeof(t->question));
     }
     const cJSON *clock = cJSON_GetObjectItemCaseSensitive(res, "clock");
     const cJSON *epoch = cJSON_GetObjectItemCaseSensitive(clock, "epoch");

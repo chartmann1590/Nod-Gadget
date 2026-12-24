@@ -11,7 +11,8 @@ including the 1.75 without the C, are wired differently and will not work.
 
 - Talk to Nod or to one of your bots, and see what you said and what it answers
 - Approve or deny what Nod asks permission for (it respects Nod's auto-approve)
-- See your tasks, and ring the gadget when it is lost
+- See your tasks and schedules, and what Nod is waiting to hear from you
+- Ring the gadget when it is lost
 - Pocket mode: the screen only wakes with the top button
 - Online over Wi-Fi, or over Bluetooth through a phone app
 - No account and no cloud of ours: the gadget talks to your server only

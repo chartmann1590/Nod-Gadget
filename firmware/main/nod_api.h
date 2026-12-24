@@ -5,10 +5,10 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.1.2"
+#define NOD_FIRMWARE_VERSION "1.2.0"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
-#define NOD_MAX_TASKS 12
+#define NOD_MAX_TASKS 16
 #define NOD_MAX_APPROVALS 4
 
 // Settings persisted in NVS (namespace "nodgadget").
@@ -49,6 +49,8 @@ typedef struct {
 } nod_approval_t;
 typedef struct {
     char title[96], agent[32], status[16];
+    char when[32];      // next run of a schedule, else empty
+    char question[616]; // what Nod needs to know, else empty
 } nod_task_t;
 
 typedef struct {
