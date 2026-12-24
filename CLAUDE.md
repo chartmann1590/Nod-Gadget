@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## This branch
+
+`play` holds only the Google Play version of the phone app: ads, an in-app guide, and no self-updating. Never merge it into `main`; merge `main` into it. `play/RELEASE.md` says what differs and which rules must stay true. The firmware, add-on and website here are copies; change them on `main`.
+
 ## What this is
 
 A push-to-talk remote for Nod, a self-hosted assistant server, on a Waveshare ESP32-S3-Touch-AMOLED-1.75C (round 466x466).

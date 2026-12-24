@@ -7,6 +7,7 @@ import 'package:universal_ble/universal_ble.dart';
 import 'about.dart';
 import 'face.dart';
 import 'gadget.dart';
+import 'guide.dart';
 
 /// Looks for gadgets nearby and pairs with one.
 class FindPage extends StatefulWidget {
@@ -104,6 +105,12 @@ class _FindPageState extends State<FindPage> {
           if (!searching || _problem != null)
             FilledButton(onPressed: _search, child: Text(_problem == null ? 'Find my gadget' : 'Try again')),
           const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GuidePage())),
+            child: const Text('Set up a new gadget'),
+          ),
+          const SizedBox(height: 12),
+          TextButton(onPressed: widget.gadget.startDemo, child: const Text('Look around without a gadget')),
           TextButton(
             onPressed: () => Navigator.push(
               context,
@@ -188,7 +195,15 @@ class _NodPageState extends State<NodPage> {
       ],
       children: [
         Text('In Nod, open Devices and choose Add device. It shows the address and a six-digit code.', style: muted),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GuidePage())),
+            child: const Text('No Devices page in Nod? See the guide'),
+          ),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: _address,
           enabled: !_busy,

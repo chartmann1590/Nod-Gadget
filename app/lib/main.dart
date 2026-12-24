@@ -80,7 +80,7 @@ class _NodGadgetAppState extends State<NodGadgetApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Nod Gadget',
+    title: 'Nod Gadget Helper',
     debugShowCheckedModeBanner: false,
     theme: nodTheme(Brightness.light),
     darkTheme: nodTheme(Brightness.dark),

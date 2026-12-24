@@ -1,42 +1,34 @@
-"""Makes the phone app's icons from the Nod avatar. Needs Pillow."""
-import json
+"""Makes the icons of the Google Play app and its store page. Needs Pillow.
+
+The gadget's own face, not Nod's character: that belongs to n8n.
+"""
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / 'app/android/app/src/main/res'
-IOS = ROOT / 'app/ios/Runner/Assets.xcassets/AppIcon.appiconset'
-face = Image.open(ROOT / 'avatars/source/nod-character.png').convert('RGBA')
-face = face.crop(face.getchannel('A').getbbox())
-BACK = (249, 184, 218)
+PINK, INK, WHITE = (244, 114, 182, 255), (11, 11, 16, 255), (244, 242, 234, 255)
 
 
 def icon(size, part, back):
-    out = Image.new('RGBA', (size, size), back)
-    scale = size * part / max(face.size)
-    f = face.resize((round(face.width * scale), round(face.height * scale)), Image.LANCZOS)
-    out.alpha_composite(f, ((size - f.width) // 2, (size - f.height) // 2))
-    return out
+    """A face with a pink ring; [part] is how much of the picture it fills."""
+    big = 1024
+    out = Image.new('RGBA', (big, big), back)
+    draw = ImageDraw.Draw(out)
+    r = big * part / 2
+    c = big / 2
+    draw.ellipse((c - r, c - r, c + r, c + r), fill=PINK)
+    draw.ellipse((c - r * .8, c - r * .8, c + r * .8, c + r * .8), fill=INK)
+    for x in (-.27, .27):
+        draw.rounded_rectangle((c + (x - .12) * r, c - .27 * r, c + (x + .12) * r, c + .27 * r), r * .12, fill=WHITE)
+    return out.resize((size, size), Image.LANCZOS)
 
 
 for name, dp in dict(mdpi=1, hdpi=1.5, xhdpi=2, xxhdpi=3, xxxhdpi=4).items():
     folder = RES / f'mipmap-{name}'
-    icon(int(48 * dp), .8, BACK + (255,)).save(folder / 'ic_launcher.png')
+    icon(int(48 * dp), .8, INK).save(folder / 'ic_launcher.png')
     # Android shows the middle 66 of these 108 dp for certain.
     icon(int(108 * dp), .56, (0, 0, 0, 0)).save(folder / 'ic_launcher_foreground.png')
-folder = RES / 'mipmap-anydpi-v26'
-folder.mkdir(exist_ok=True)
-(folder / 'ic_launcher.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/icon_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-</adaptive-icon>
-''')
-(RES / 'values/colors.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="icon_background">#%02X%02X%02X</color>
-</resources>
-''' % BACK)
-for i in json.loads((IOS / 'Contents.json').read_text())['images']:
-    size = round(float(i['size'].split('x')[0]) * int(i['scale'][0]))
-    icon(size, .78, BACK + (255,)).convert('RGB').save(IOS / i['filename'])
+store = ROOT / 'play/store'
+store.mkdir(parents=True, exist_ok=True)
+icon(512, .8, INK).save(store / 'icon.png')

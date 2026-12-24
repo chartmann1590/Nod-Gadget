@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.3.0';
+const appVersion = '1.0.0';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
@@ -99,18 +99,6 @@ bool isNewer(String a, String b) {
   return false;
 }
 
-/// The version in the Nod server's answer, or null when it offers none.
-String? versionIn(String answer) {
-  try {
-    if (jsonDecode(answer) case {'version': final String version} when RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
-      return version;
-    }
-  } on FormatException {
-    // Some other page.
-  }
-  return null;
-}
-
 /// Finds the gadget, keeps the connection, and lends it the phone's internet.
 class Gadget extends ChangeNotifier {
   static const _background = MethodChannel('nod_gadget/background');
@@ -123,12 +111,10 @@ class Gadget extends ChangeNotifier {
   bool shareInternet = true;
   bool runsFreely = true; // Android may not pause us
   int traffic = 0;
+  String approved = ''; // "host:port" of the Nod server
   bool savePlace = false; // remember where the gadget was lost
   Place? place;
-  String approved = ''; // "host:port" of the Nod server
-  String? newerApp; // version of this app that the Nod server offers
-  DateTime? appChecked;
-  bool checkingApp = false;
+  bool demo = false; // looking around without a gadget; nothing is saved or sent
 
   Link? _link;
   StreamSubscription<Uint8List>? _packets;
@@ -136,15 +122,14 @@ class Gadget extends ChangeNotifier {
   Timer? _refresh;
   bool _settingUp = false, _visible = true, _locating = false;
   int _attempt = 0;
-  DateTime _lastBusy = DateTime(0), _appAsked = DateTime(0);
-  String _shown = '', _server = '';
+  DateTime _lastBusy = DateTime(0);
+  String _shown = '';
 
   Future<void> start() async {
     _prefs = await SharedPreferences.getInstance();
     id = _prefs.getString('gadget');
     name = _prefs.getString('name') ?? name;
     shareInternet = _prefs.getBool('share') ?? true;
-    _server = _prefs.getString('server') ?? '';
     approved = _prefs.getString('approved') ?? '';
     savePlace = _prefs.getBool('savePlace') ?? false;
     place = Place.fromText(_prefs.getString('place'));
@@ -154,7 +139,6 @@ class Gadget extends ChangeNotifier {
     _refresh = Timer.periodic(const Duration(seconds: 3), (_) {
       // In the background, only often enough for the notification.
       if (phase == Phase.ready && (_visible || ticks++ % 10 == 0)) refresh();
-      _checkForApp();
     });
     _syncBackground();
     await _checkBluetooth();
@@ -168,7 +152,6 @@ class Gadget extends ChangeNotifier {
       refresh();
       checkBackground();
       _checkPlace();
-      _checkForApp(10);
     }
   }
 
@@ -201,6 +184,7 @@ class Gadget extends ChangeNotifier {
   }
 
   Future<void> setSavePlace(bool on) async {
+    if (demo) throw GadgetError('This is an example. Connect a gadget to do this.');
     if (on) await askToLocate();
     savePlace = on;
     if (!on) place = null;
@@ -218,7 +202,33 @@ class Gadget extends ChangeNotifier {
     await _prefs.setBool('savePlace', false);
   }
 
+  // ---------------- Without a gadget ----------------
+
+  /// Shows the app with a made-up gadget.
+  void startDemo() {
+    demo = true;
+    name = 'Example gadget';
+    approved = 'nod.example.com:443';
+    state = GadgetState(const {
+      'firmware': '1.2.0', 'battery': 82, 'charging': false, 'millivolts': 3960, 'via': 'phone', 'online': true,
+      'paired': true, 'server': 'https://nod.example.com', 'saved': ['Home'], 'seen': ['Home', 'Cafe'],
+      'agent': 'auto', 'agents': [{'id': 'nod', 'name': 'Nod', 'job': 'Main assistant'}],
+      'volume': 70, 'brightness': 60, 'sleep': 60, 'uptime': 5400, 'freeMemory': 90000,
+    });
+    _to(Phase.ready);
+  }
+
+  void stopDemo() {
+    demo = false;
+    name = 'Nod Gadget';
+    approved = '';
+    state = null;
+    _to(Phase.noGadget);
+    unawaited(_checkBluetooth());
+  }
+
   Future<void> _checkBluetooth() async {
+    if (demo) return;
     final on = await UniversalBle.getBluetoothAvailabilityState() == AvailabilityState.poweredOn;
     if (id == null) return _to(on || phase == Phase.loading ? Phase.noGadget : Phase.bluetoothOff);
     if (!on) {
@@ -271,6 +281,7 @@ class Gadget extends ChangeNotifier {
   }
 
   Future<void> forget() async {
+    if (demo) return stopDemo();
     final old = id;
     id = null;
     _attempt++;
@@ -387,6 +398,7 @@ class Gadget extends ChangeNotifier {
   }
 
   Future<void> approveServer(String server) async {
+    if (demo) throw GadgetError('This is an example. Connect a gadget to do this.');
     await _prefs.setString('approved', approved = GadgetState({'server': server}).serverAddress);
     notifyListeners();
     if (_link != null) await _lend();
@@ -409,7 +421,11 @@ class Gadget extends ChangeNotifier {
 
   // ---------------- Requests ----------------
 
-  Future<Map<String, dynamic>> _call(String what, [Map<String, Object?> args = const {}]) {
+  Future<Map<String, dynamic>> _call(String what, [Map<String, Object?> args = const {}]) async {
+    if (demo) {
+      if (const {'set', 'ring', 'internet', 'state'}.contains(what)) return const {};
+      throw GadgetError('This is an example. Connect a gadget to do this.');
+    }
     final link = _link;
     if (link == null) throw GadgetError('The gadget is out of reach.');
     return link.call(what, args);
@@ -478,6 +494,7 @@ class Gadget extends ChangeNotifier {
   Future<void> setShareInternet(bool on) async {
     shareInternet = on;
     notifyListeners();
+    if (demo) return;
     await _prefs.setBool('share', on);
     _syncBackground();
     if (_link != null) await _lend();
@@ -512,89 +529,24 @@ class Gadget extends ChangeNotifier {
     await link.update(image, onProgress);
   }
 
-  Future<Uint8List> _download(
-    Uri uri,
-    int limit, {
-    void Function(double)? onProgress,
-    String missing = 'No firmware has been published yet.',
-  }) async {
+  Future<Uint8List> _download(Uri uri, int limit) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.userAgentHeader, 'nod-gadget-app');
       final response = await request.close();
-      if (response.statusCode == 404) throw GadgetError(missing);
+      if (response.statusCode == 404) throw GadgetError('No firmware has been published yet.');
       if (response.statusCode != 200) throw GadgetError('${uri.host} answered ${response.statusCode}. Try again later.');
       final bytes = BytesBuilder();
       await for (final part in response) {
         bytes.add(part);
         if (bytes.length > limit) throw GadgetError('The download is too large.');
-        if (response.contentLength > 0) onProgress?.call(bytes.length / response.contentLength);
       }
       return bytes.takeBytes();
     } on IOException {
       throw GadgetError('The download failed. Check your internet connection.');
     } finally {
       client.close(force: true);
-    }
-  }
-
-  // ---------------- Updates of this app ----------------
-
-  /// Asks the Nod server which version it offers.
-  Future<void> lookForApp() async {
-    final server = serverApproved ? state!.server : _server;
-    if (server.isEmpty) throw GadgetError('Connect your gadget to Nod first. Updates come from your Nod server.');
-    _appAsked = DateTime.now();
-    checkingApp = true;
-    notifyListeners();
-    try {
-      if (server != _server) await _prefs.setString('server', _server = server);
-      final bytes = await _download(
-        Uri.parse('$server/api/gadget/app'),
-        1 << 16,
-        missing: 'Your Nod server does not offer this app yet. Update its gadget add-on.',
-      );
-      final version = versionIn(utf8.decode(bytes, allowMalformed: true));
-      if (version == null) throw GadgetError('Your Nod server does not offer this app yet.');
-      newerApp = isNewer(version, appVersion) ? version : null;
-      appChecked = DateTime.now();
-      if (newerApp != null) await _announce(version);
-    } finally {
-      checkingApp = false;
-      notifyListeners();
-    }
-  }
-
-  /// The same, by itself: now and then, and without a word when it fails.
-  Future<void> _checkForApp([int minutes = 60]) async {
-    if (checkingApp || DateTime.now().difference(_appAsked).inMinutes < minutes) return;
-    try {
-      await lookForApp();
-    } on Exception {
-      // No connection, or not set up yet.
-    }
-  }
-
-  /// A notification of its own, once for each version.
-  Future<void> _announce(String version) async {
-    if (_prefs.getString('announced') == version) return;
-    await (Platform.isAndroid ? _background : phoneChannel).invokeMethod<void>('update', version);
-    await _prefs.setString('announced', version);
-  }
-
-  /// Android checks that it comes from the same maker, and asks before installing.
-  Future<void> updateApp(void Function(double) onProgress) async {
-    final apk = await _download(
-      Uri.parse('$_server/api/gadget/app/nod-gadget.apk'),
-      200 << 20,
-      onProgress: onProgress,
-      missing: 'Your Nod server does not have the file. Try again later.',
-    );
-    final file = File('${Directory.systemTemp.path}/nod-gadget.apk');
-    await file.writeAsBytes(apk, flush: true);
-    if (await _background.invokeMethod<bool>('install', file.path) != true) {
-      throw GadgetError('Allow this app to install updates, then press Update again.');
     }
   }
 
@@ -614,7 +566,6 @@ class Gadget extends ChangeNotifier {
     var (title, text) = status;
     final battery = state?.battery;
     if (phase == Phase.ready && battery != null) text = '$text. Battery $battery%';
-    if (newerApp != null) text = '$text. App update ready';
     if (_shown == '$title$text') return;
     _shown = '$title$text';
     _background.invokeMethod<void>('status', {'title': title, 'text': text}).ignore();

@@ -139,13 +139,15 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action, {Stri
 
 /// Centres pages on tablets.
 class NodScreen extends StatelessWidget {
-  const NodScreen({super.key, this.title, required this.children, this.actions});
+  const NodScreen({super.key, this.title, required this.children, this.actions, this.bottom});
   final String? title;
   final List<Widget> children;
   final List<Widget>? actions;
+  final Widget? bottom;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: title == null ? null : AppBar(title: Text(title!), actions: actions),
+    bottomNavigationBar: bottom,
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(

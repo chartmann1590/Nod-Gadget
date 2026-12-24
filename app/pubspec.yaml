@@ -1,7 +1,7 @@
 name: nod_gadget
-description: Companion app for the Nod Gadget
+description: Companion app for the Nod Gadget, for Google Play
 publish_to: 'none'
-version: 1.3.0+5
+version: 1.0.0+1
 
 environment:
   sdk: ^3.14.4
@@ -12,6 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   geolocator: ^14.0.1
+  google_mobile_ads: ^9.3.0
   material_ui: ^1.1.0
   shared_preferences: ^2.5.6
   universal_ble: ^3.5.1
@@ -24,3 +25,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/guide/

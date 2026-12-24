@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nod_gadget/about.dart';
 import 'package:nod_gadget/gadget.dart';
+import 'package:nod_gadget/guide.dart';
 import 'package:nod_gadget/home.dart';
+import 'package:nod_gadget/link.dart' show GadgetError;
 import 'package:nod_gadget/main.dart';
 import 'package:nod_gadget/place.dart';
 import 'package:nod_gadget/setup.dart';
 
 const _sharp = int.fromEnvironment('sharp', defaultValue: 1) * 1.0; // 3 for pictures on the website
+const _height = int.fromEnvironment('height', defaultValue: 1500) * 1.0; // 824 for the store page
 
 final sample = GadgetState({
   'firmware': '1.1.1', 'battery': 86, 'charging': true, 'millivolts': 4002, 'via': 'phone', 'online': true,
@@ -34,18 +37,21 @@ void main() {
     expect(isNewer('1.0.0', '1.0.1'), isFalse);
   });
 
-  test('the version a Nod server offers', () {
-    expect(versionIn('{"version":"1.10.2","android":true}'), '1.10.2');
-    for (final bad in ['', '<html>', '[]', '{}', '{"version":3}', '{"version":null}', '{"version":"soon"}']) {
-      expect(versionIn(bad), isNull, reason: bad);
-    }
+  test('the example gadget saves and sends nothing', () async {
+    final gadget = Gadget()..startDemo();
+    expect(gadget.phase, Phase.ready);
+    await gadget.set({'volume': 10});
+    expect(gadget.state!.volume, 10);
+    await expectLater(gadget.restart(), throwsA(isA<GadgetError>()));
+    await expectLater(gadget.setServer('evil.example'), throwsA(isA<GadgetError>()));
+    expect(gadget.serverApproved, isTrue);
   });
 
-  testWidgets('checking without a Nod server says why', (tester) async {
-    await tester.pumpWidget(MaterialApp(theme: nodTheme(Brightness.dark), home: AboutPage(Gadget())));
-    await tester.tap(find.text('Check for updates'));
-    await tester.pump();
-    expect(find.textContaining('Connect your gadget to Nod first'), findsOneWidget);
+  test('every tutorial link goes to the website', () {
+    for (final c in chapters) {
+      expect(c.link, startsWith('https://chartmann1590.github.io/Nod-Gadget/tutorials/'));
+      expect(File('assets/guide/${c.picture}.webp').existsSync(), isTrue, reason: c.picture);
+    }
   });
 
   test('the app knows its own version', () {
@@ -73,15 +79,13 @@ void main() {
         ..savePlace = true
         ..place = Place(51.4779, -0.0015, 14, DateTime(2026, 12, 24, 15, 42)),
     ),
+    'location notice': () => const LocationNotice(),
     'details': () => DetailsPage(at(Phase.ready)),
     'new server': () => HomePage(at(Phase.ready)..approved = ''),
-    'update': () => HomePage(at(Phase.ready)..newerApp = '9.0.0'),
-    'about': () => AboutPage(at(Phase.ready)..appChecked = DateTime(2026, 12, 24, 15, 42)),
-    'about update': () => AboutPage(
-      at(Phase.ready)
-        ..appChecked = DateTime(2026, 12, 24, 15, 42)
-        ..newerApp = '9.0.0',
-    ),
+    'about': () => AboutPage(at(Phase.ready)),
+    'demo': () => HomePage(Gadget()..startDemo()),
+    'guide': () => const GuidePage(),
+    for (final c in chapters) 'guide ${c.picture}': () => ChapterPage(c),
     'about new': () => AboutPage(at(Phase.noGadget)),
   };
   for (final MapEntry(key: name, value: page) in pages.entries) {
@@ -92,7 +96,7 @@ void main() {
     ]) {
       testWidgets('$name fits: $variant', (tester) async {
         tester.view
-          ..physicalSize = Size(width, 1500) * _sharp
+          ..physicalSize = Size(width, _height) * _sharp
           ..devicePixelRatio = _sharp;
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.view.reset);
@@ -100,6 +104,12 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(debugShowCheckedModeBanner: false, theme: nodTheme(brightness), home: page()),
         );
+        // Pictures load outside the test's own clock.
+        await tester.runAsync(() async {
+          for (final image in tester.widgetList<Image>(find.byType(Image))) {
+            await precacheImage(image.image, tester.element(find.byType(MaterialApp)));
+          }
+        });
         await tester.pump(const Duration(seconds: 1));
         expect(tester.takeException(), isNull);
         // flutter test --update-goldens --dart-define=shots=true  draws every screen
@@ -113,7 +123,7 @@ void main() {
   setUpAll(() async {
     const root = String.fromEnvironment('fonts'); // real letters in the drawings
     if (root.isEmpty) return;
-    for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+    for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('monospace', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
       final bytes = File('$root/$file').readAsBytesSync();
       await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
     }

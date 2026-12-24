@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.chartmann1590.nod_gadget"
+        applicationId = "io.github.chartmann1590.nodgadget.helper"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -35,6 +35,9 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The AdMob app. Without it, Google's public test app is used.
+        manifestPlaceholders["admobApp"] =
+            System.getenv("ADMOB_APP_ID").orEmpty().ifEmpty { "ca-app-pub-3940256099942544~3347511713" }
     }
 
     signingConfigs {

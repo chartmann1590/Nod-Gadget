@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'about.dart';
+import 'ads.dart';
 import 'face.dart';
 import 'firmware.dart';
 import 'gadget.dart';
+import 'guide.dart';
 import 'link.dart' show GadgetError;
 import 'place.dart';
 import 'setup.dart';
@@ -43,6 +45,7 @@ class HomePage extends StatelessWidget {
     };
 
     return NodScreen(
+      bottom: const AdBar(),
       children: [
         Row(
           children: [
@@ -51,7 +54,16 @@ class HomePage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        if (gadget.newerApp != null) ...[AppUpdateCard(gadget), const SizedBox(height: 12)],
+        if (gadget.demo) ...[
+          Card(
+            child: ListTile(
+              title: const Text('This is an example'),
+              subtitle: const Text('No gadget is connected, and nothing is saved'),
+              trailing: TextButton(onPressed: gadget.stopDemo, child: const Text('Close')),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Center(
           child: GadgetFace(
             level: battery == null ? null : battery / 100,
@@ -115,7 +127,7 @@ class HomePage extends StatelessWidget {
                 title: const Text('Save its last location'),
                 subtitle: const Text('Where this phone was when it lost the gadget. It stays on this phone'),
                 value: gadget.savePlace,
-                onChanged: (on) => attempt(context, () => gadget.setSavePlace(on)),
+                onChanged: (on) => _savePlace(context, on),
               ),
               if (Platform.isAndroid && !gadget.runsFreely)
                 ListTile(
@@ -222,15 +234,35 @@ class HomePage extends StatelessWidget {
           ),
         ],
         Card(
-          child: ListTile(
-            title: const Text('About'),
-            subtitle: Text('App version $appVersion${gadget.newerApp == null ? '' : ', update ready'}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(context, AboutPage(gadget)),
+          child: Column(
+            children: [
+              ListTile(
+                title: const Text('Guide'),
+                subtitle: const Text('Set it up, use it, and fix problems'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, const GuidePage()),
+              ),
+              ListTile(
+                title: const Text('About'),
+                subtitle: const Text('App version $appVersion'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(context, AboutPage(gadget)),
+              ),
+            ],
           ),
         ),
       ],
     );
+  }
+
+  // Google Play requires this text before Android asks for the permission.
+  Future<void> _savePlace(BuildContext context, bool on) async {
+    if (on && !gadget.demo && !await mayLocate()) {
+      if (!context.mounted) return;
+      final sure = await showDialog<bool>(context: context, builder: (_) => const LocationNotice());
+      if (sure != true) return;
+    }
+    if (context.mounted) await attempt(context, () => gadget.setSavePlace(on));
   }
 
   Future<void> _chooseAgent(BuildContext context) async {
@@ -561,14 +593,6 @@ class _FirmwarePageState extends State<FirmwarePage> {
                     newer
                         ? FilledButton(onPressed: () => _installRelease(release), child: const Text('Install'))
                         : OutlinedButton(onPressed: () => _installRelease(release), child: const Text('Install it again')),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.parse('https://github.com/chartmann1590/Nod-Gadget/releases'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: const Text('What’s new'),
-                    ),
                   ],
                 );
               },
@@ -585,4 +609,26 @@ class _FirmwarePageState extends State<FirmwarePage> {
       ),
     );
   }
+}
+
+/// What the app does with the location, before Android asks for it.
+class LocationNotice extends StatelessWidget {
+  const LocationNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Use your location?'),
+    content: const Text(
+      'Nod Gadget Helper collects location data to save where this phone was when it lost your gadget, '
+      'even when the app is closed or not in use.\n\n'
+      'It looks only at that moment and keeps only the last place. The place stays on this phone. '
+      'The app does not send it to anyone and does not use it for ads.\n\n'
+      'Android asks you next. Choose “Allow all the time”, because the phone is usually in a pocket when a gadget gets lost.',
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No thanks')),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+    ],
+  );
 }

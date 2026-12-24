@@ -46,15 +46,6 @@ class GadgetApp : Application() {
                     if (RelayService.running) RelayService.start(this)
                     result.success(null)
                 }
-                "update" -> {
-                    AppUpdate.announce(this, call.arguments as String)
-                    result.success(null)
-                }
-                "install" -> try {
-                    result.success(AppUpdate.install(screen ?: this, call.arguments as String))
-                } catch (e: Exception) {
-                    result.error("install", e.message, null)
-                }
                 "busy" -> {
                     wakeLock.acquire((call.arguments as? Int ?: 10_000).toLong())
                     result.success(null)
