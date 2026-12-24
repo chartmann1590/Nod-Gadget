@@ -269,7 +269,9 @@ type TurnState = 'running' | 'needs_approval' | 'done' | 'failed' | 'cancelled';
 
 // Where a gadget turn stands now. Approving something ends the turn that
 // asked and continues in the approval's execution turn, so follow that
-// chain and answer with the newest reply anywhere along it.
+// chain and answer with the newest reply anywhere along it. A message sent
+// while Nod is busy with the same task moves to that turn, and its own turn
+// ends at once without a reply: follow the message as well.
 async function turnProgress(turnId: string) {
   const { rows } = await pool.query<{
     id: string;
@@ -281,9 +283,14 @@ async function turnProgress(turnId: string) {
     `WITH RECURSIVE chain(id, depth) AS (
        SELECT $1::uuid, 0
        UNION
-       SELECT a.execution_turn_id, c.depth + 1 FROM chain c
-       JOIN approvals a ON a.turn_id = c.id AND a.owner_id = $2
-       WHERE a.execution_turn_id IS NOT NULL AND c.depth < 20)
+       SELECT n.id, c.depth + 1 FROM chain c CROSS JOIN LATERAL (
+         SELECT a.execution_turn_id AS id FROM approvals a
+         WHERE a.turn_id = c.id AND a.owner_id = $2
+         UNION ALL
+         SELECT m.turn_id FROM turns t
+         JOIN messages m ON m.id = t.message_id AND m.owner_id = $2
+         WHERE t.id = c.id AND m.turn_id <> t.id) n
+       WHERE n.id IS NOT NULL AND c.depth < 20)
      SELECT u.id, u.status, u.waiting_reason AS reason,
        EXISTS (SELECT 1 FROM approvals a WHERE a.turn_id = u.id AND a.owner_id = $2
          AND a.status = 'pending' AND ${NEEDS_OWNER}) AS "needsOwner",
