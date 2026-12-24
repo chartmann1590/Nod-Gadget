@@ -4,7 +4,6 @@ firmware/build/
 firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
-firmware/dependencies.lock
 *.log
 .DS_Store
 
@@ -14,20 +13,19 @@ firmware/ng-*
 PROGRESS.md
 docs/HANDOFF.md
 docs/REMOTE-ACCESS.md
+docs/REWRITE-PLAN.md
 docs/*.png
 firmware/FLASH-READY.txt
 nod-server/*
-!nod-server/src/
-nod-server/src/*
-!nod-server/src/server/
-!nod-server/src/web/
-nod-server/src/server/*
-!nod-server/src/server/gadget.ts
-nod-server/src/web/*
-!nod-server/src/web/pages/
+!nod-server/add-gadget.sh
+!nod-server/nod-gadget.patch
 
-# Build output and captures (firmware binaries contain the Wi-Fi password)
+# Build output and captures
 firmware/build*/
 firmware/*.bin
 firmware/*.txt
+!firmware/CMakeLists.txt
 .serena/
+.playwright-mcp/
+app/test/shots/
+app/build/

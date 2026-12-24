@@ -95,8 +95,7 @@ board with the same chips on different pins) — those are the FIXED rows.
 
 ## Build after fixes
 
-- ESP-IDF: v5.5.7 (`H:\esp`, tools at `H:\esp\tools` — `IDF_TOOLS_PATH`
-  must point there for `export.bat` to find its Python env)
+- ESP-IDF: v5.5.7
 - `idf.py build`: **exit 0** ("Project build complete", 2026-12-23)
 - `nod_gadget.bin`: **2,017,920 bytes** (was 2,013,088 before the fixes;
   the growth is the ES7210 mic path), SHA-256
@@ -104,5 +103,4 @@ board with the same chips on different pins) — those are the FIXED rows.
 - Flash layout (from the build's own esptool line): bootloader
   `build/bootloader/bootloader.bin` (22,000 B) @ 0x0, partition table
   `build/partition_table/partition-table.bin` (3,072 B) @ 0x8000,
-  app @ 0x10000. Flash-ready via `firmware/flash.ps1` — see
-  `firmware/FLASHING.md`. **Not flashed.**
+  app @ 0x10000.

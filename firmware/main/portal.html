@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nod Gadget setup</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0 auto;max-width:27rem;padding:1.25rem;background:#0b0b10;color:#f4f2ea;font:1rem/1.5 system-ui,sans-serif}
+h1{font-size:1.5rem;margin:.25rem 0 1.25rem}
+section{background:#1a1a26;border-radius:1rem;padding:1rem 1.1rem;margin-bottom:1rem}
+h2{font-size:1.1rem;margin:0 0 .6rem}
+label{display:block;margin:.7rem 0 .25rem;color:#b9b6c6}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:.7rem .8rem;border-radius:.7rem;border:1px solid #45435a;background:#0b0b10;color:inherit}
+button{margin-top:.9rem;background:#f472b6;color:#0b0b10;border:0;font-weight:600}
+button.quiet{width:auto;margin:0;padding:.35rem .8rem;background:#2c2b3d;color:#f4f2ea;font-weight:400}
+p{margin:.6rem 0 0;color:#b9b6c6}
+.good{color:#5ed39a}.bad{color:#ff8b8f}
+li{display:flex;justify-content:space-between;align-items:center;padding:.3rem 0}
+ul{list-style:none;margin:.6rem 0 0;padding:0}
+:focus-visible{outline:3px solid #f9b8da;outline-offset:2px}
+</style>
+<h1>Nod Gadget setup</h1>
+<section>
+  <h2>1. Wi-Fi</h2>
+  <form id="wifi">
+    <label for="pick">Network</label>
+    <select id="pick"></select>
+    <div id="other" hidden><label for="ssid">Network name</label><input id="ssid" maxlength="32" autocapitalize="none" autocorrect="off"></div>
+    <label for="pass">Password</label>
+    <input id="pass" type="password" maxlength="64" autocomplete="off">
+    <button>Connect</button>
+  </form>
+  <p id="wifiState" role="status"></p>
+  <ul id="saved"></ul>
+  <p>Add as many as you like, such as home and your phone's hotspot. The gadget uses whichever is in range. It only sees 2.4 GHz networks, so set your hotspot to 2.4 GHz. <button class="quiet" id="scan" type="button">Search again</button></p>
+</section>
+<section>
+  <h2>2. Your Nod server</h2>
+  <form id="server">
+    <label for="url">Address</label>
+    <input id="url" type="text" inputmode="url" maxlength="126" placeholder="https://nod.example.com" autocapitalize="none" autocorrect="off">
+    <button>Save address</button>
+  </form>
+  <p>Use an address that also works away from home if you want to take the gadget with you.</p>
+</section>
+<section>
+  <h2>3. Pair</h2>
+  <form id="pair">
+    <label for="code">In Nod, open Devices, choose Add device, and enter the code</label>
+    <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off">
+    <button>Pair</button>
+  </form>
+</section>
+<p id="message" role="status"></p>
+<script>
+const $=id=>document.getElementById(id);let list='',urlSet=false;
+const act=b=>fetch('/do',{method:'POST',body:JSON.stringify(b)}).then(refresh).catch(()=>{});
+const pick=()=>{$('other').hidden=$('pick').value!==''};
+$('pick').onchange=pick;
+$('wifi').onsubmit=e=>{e.preventDefault();const ssid=$('pick').value||$('ssid').value;if(ssid){act({ssid,pass:$('pass').value});$('pass').value=''}};
+$('server').onsubmit=e=>{e.preventDefault();act({server:$('url').value.trim()})};
+$('pair').onsubmit=e=>{e.preventDefault();act({code:$('code').value});$('code').value=''};
+$('scan').onclick=()=>act({scan:1});
+async function refresh(){
+  let s;try{s=await(await fetch('/state')).json()}catch{$('message').textContent='Lost the gadget. Rejoin its Wi-Fi network if your phone left it.';return}
+  const names=[...new Set(s.seen)],key=JSON.stringify(names);
+  if(key!==list){list=key;const old=$('pick').value;$('pick').replaceChildren(...names.map(n=>new Option(n,n)),new Option('Other network...',''));if(names.includes(old))$('pick').value=old;pick()}
+  const w=$('wifiState');
+  w.textContent=s.trying?`Connecting to ${s.trying}...`:s.error?s.error:s.ssid?`Connected to ${s.ssid}`:s.scanning?'Searching...':'Not connected';
+  w.className=s.trying?'':s.error?'bad':s.ssid?'good':'';
+  $('saved').replaceChildren(...s.saved.map(n=>{const li=document.createElement('li'),b=document.createElement('button');li.append(n,b);b.textContent='Forget';b.className='quiet';b.setAttribute('aria-label',`Forget ${n}`);b.onclick=()=>act({forget:n});return li}));
+  if(!urlSet&&s.server){$('url').value=s.server;urlSet=true}
+  $('message').textContent=s.message||(s.paired?'This gadget is paired. Tap Done on its screen when you are finished.':'');
+}
+refresh();setInterval(refresh,2000);
+</script>
+</html>

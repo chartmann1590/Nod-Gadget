@@ -43,14 +43,10 @@
 #define BOARD_I2S_DIN GPIO_NUM_10  // ES7210 out -> ESP32 in (dual mics)
 #define BOARD_PA_PIN GPIO_NUM_46
 // QMI8658 INT1 is on GPIO_NUM_21; the firmware polls the IMU, no IRQ used.
-// The PWR side button goes to the AXP2101 (PWRON), not to an ESP32 GPIO;
-// BOOT (GPIO0, below) is the only button wired to the ESP32.
-
-// Push-to-talk side button (BOOT button doubles as PTT in this build)
-#define BOARD_PTT_GPIO GPIO_NUM_0
+// Side buttons: top = PWR, wired to the AXP2101; bottom = BOOT, on GPIO0.
+#define BOARD_BOTTOM_GPIO GPIO_NUM_0
 
 #define BOARD_AXP2101_ADDR 0x34
-#define BOARD_QMI8658_ADDR 0x6B
 
 // Initialise the shared I2C bus (call once, before display/touch/audio).
 esp_err_t board_i2c_init(void);
@@ -64,8 +60,19 @@ esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
 // Battery percentage 0..100 from the AXP2101, or -1 when unavailable.
 int board_battery_percent(void);
 
-// Read QMI8658 accelerometer (mg). Returns ESP_OK on success.
-esp_err_t board_imu_accel(float *x, float *y, float *z);
+int board_battery_mv(void);
+bool board_charging(void);
+// USB is plugged in but its voltage sags: a weak port, hub or cable. The
+// charger holds back then, and the battery may not gain anything.
+bool board_usb_weak(void);
+// Log the power chip's raw state (test console).
+void board_power_dump(void);
 
-// True while the PTT side button is held.
-bool board_ptt_pressed(void);
+// Top button (marked PWR). Poll from one task only.
+void board_top_init(void);
+bool board_top_pressed(void);
+
+// Bottom button (marked BOOT).
+bool board_bottom_pressed(void);
+
+void board_power_off(void); // the top button turns it back on

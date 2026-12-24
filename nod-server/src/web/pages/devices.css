@@ -142,6 +142,62 @@
   line-height: 1.55;
 }
 
+.devices-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.devices-app p {
+  flex: 1 1 260px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.devices-app-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.devices-app-help {
+  margin-top: 12px;
+  line-height: 1.55;
+}
+
+.devices-app-help summary {
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.devices-app-help ol {
+  margin: 0;
+  list-style: decimal;
+  padding-left: 20px;
+}
+
+.devices-app-help li {
+  margin-bottom: 8px;
+}
+
+.devices-app-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.devices-app-link:hover {
+  text-decoration: underline;
+}
+
 /* ---------- Device cards ---------- */
 
 .devices-list {
@@ -302,6 +358,19 @@
 
 /* ---------- Small screens ---------- */
 
+.devices-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+
+.devices-address code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 @media (max-width: 540px) {
   .devices-pair {
     padding: 20px;
@@ -314,6 +383,19 @@
   .devices-card {
     padding: 16px 20px;
     flex-wrap: wrap;
+  }
+
+  /* Details get the full row; the buttons go underneath, big enough to tap. */
+  .devices-card-main {
+    flex: 1 1 calc(100% - 64px);
+  }
+
+  .devices-card button {
+    flex: 1;
+  }
+
+  .devices-page button {
+    min-height: 44px;
   }
 
   .devices-agents-grid {

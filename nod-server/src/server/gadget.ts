@@ -1,4 +1,4 @@
-// Gadget device backend — STAGED for Nod (not yet deployed).
+// Gadget device backend.
 //
 // Adds the /api/gadget/* device protocol to Nod itself, so the Waveshare
 // gadget talks to the real Nod instead of the standalone bridge in
@@ -29,14 +29,16 @@
 // the `bots` table, so renaming a bot or changing its avatar in Nod is
 // reflected on the gadget automatically.
 
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool } from './db.ts';
 import { ownerId, webRoot } from './config.ts';
+import { decodeGadgetAudio, encodeGadgetAudio, gadgetAudioType } from './gadget-audio.ts';
+import { gadgetUrl } from './gadget-url.ts';
 import { submitUserMessage } from './thread.ts';
 import type { AppDependencies } from './app.ts';
 
@@ -46,12 +48,47 @@ import type { AppDependencies } from './app.ts';
 // compiled-in copies as an offline fallback.
 async function avatarBytes(file: string): Promise<Buffer | null> {
   if (!/^avatar_[a-z_]+\.png$/.test(file)) return null;
-  for (const base of [join(webRoot, 'gadget-avatars'), join(process.cwd(), 'public', 'gadget-avatars')]) {
+  for (const base of [
+    join(webRoot, 'gadget-avatars'),
+    join(process.cwd(), 'public', 'gadget-avatars'),
+  ]) {
     const path = join(base, file);
     if (existsSync(path)) return readFile(path);
   }
   return null;
 }
+
+// The phone apps are baked into the image when they are in public/gadget-app/
+// at build time, next to a version.json such as {"version":"1.2.0"}.
+const appTypes: Record<string, string> = {
+  'nod-gadget.apk': 'application/vnd.android.package-archive',
+  'nod-gadget.ipa': 'application/octet-stream',
+};
+const appFile = (file: string) =>
+  [webRoot, join(process.cwd(), 'public')]
+    .map((base) => join(base, 'gadget-app', file))
+    .find((path) => existsSync(path));
+async function phoneApp() {
+  const path = appFile('version.json');
+  let version: unknown;
+  try {
+    if (path) version = JSON.parse(await readFile(path, 'utf8')).version;
+  } catch {
+    // Unreadable is the same as absent.
+  }
+  return {
+    version: typeof version === 'string' ? version : null,
+    android: Boolean(appFile('nod-gadget.apk')),
+    ios: Boolean(appFile('nod-gadget.ipa')),
+  };
+}
+
+const hasAvatar = (file: string) =>
+  [webRoot, join(process.cwd(), 'public')].some((base) =>
+    existsSync(join(base, 'gadget-avatars', file)),
+  )
+    ? file
+    : undefined;
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -79,8 +116,95 @@ function pairRateLimited(ip: string): boolean {
   return entry.count > PAIR_IP_LIMIT;
 }
 
-// Synthesized reply audio, served once to the paired device that asked.
-const ttsCache = new Map<string, { bytes: Buffer; mimeType: string; at: number }>();
+// Synthesized reply audio. Kept for a while rather than deleted on first
+// download, so a gadget whose connection drops can simply ask again.
+const TTS_TTL_MS = 10 * 60 * 1000;
+const TTS_MAX_ENTRIES = 24;
+const SPOKEN_CHARS = 900;
+const ttsCache = new Map<string, { audio: Promise<Buffer>; at: number }>();
+
+function cacheSpeech(key: string, make: () => Promise<Buffer>): Promise<Buffer> {
+  for (const [old, entry] of ttsCache) if (Date.now() - entry.at > TTS_TTL_MS) ttsCache.delete(old);
+  const hit = ttsCache.get(key);
+  if (hit) return hit.audio;
+  while (ttsCache.size >= TTS_MAX_ENTRIES) ttsCache.delete(ttsCache.keys().next().value!);
+  const audio = make();
+  ttsCache.set(key, { audio, at: Date.now() });
+  // A failed synthesis must not be remembered: the next request retries it.
+  audio.catch(() => ttsCache.delete(key));
+  return audio;
+}
+
+// The gadget's font only has ASCII, and it shows and speaks plain text.
+export function gadgetText(value: string, limit = 4000): string {
+  const text = value
+    .replace(/```[^\n]*\n?/g, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^(\s*)[*+•]\s+/gm, '$1- ')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/(^|\s)\*(\S[^*\n]*)\*/g, '$1$2')
+    .replace(/[\u2018\u2019\u201B]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2014/g, ' - ')
+    .replace(/[\u2010-\u2013\u2212]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00B0/g, ' degrees ')
+    .replace(/\u2192/g, '->')
+    .normalize('NFKD')
+    .replace(/[^\n\x20-\x7E]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length <= limit ? text : `${text.slice(0, limit - 3).trimEnd()}...`;
+}
+
+// Speak whole sentences only; the full text is on the screen.
+export function spokenText(value: string): string {
+  const text = gadgetText(value).replace(/https?:\/\/\S+/g, 'a link');
+  if (text.length <= SPOKEN_CHARS) return text;
+  const head = text.slice(0, SPOKEN_CHARS);
+  const end = Math.max(
+    head.lastIndexOf('. '),
+    head.lastIndexOf('? '),
+    head.lastIndexOf('! '),
+    head.lastIndexOf('\n'),
+  );
+  return head.slice(0, end > 200 ? end + 1 : SPOKEN_CHARS).trim();
+}
+
+export function utcOffsetMinutes(timeZone: string, at = new Date()): number {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+      })
+        .formatToParts(at)
+        .map((part) => [part.type, Number(part.value)]),
+    );
+    const local = Date.UTC(
+      parts.year!,
+      parts.month! - 1,
+      parts.day!,
+      parts.hour!,
+      parts.minute!,
+      parts.second!,
+    );
+    return Math.round((local - at.getTime()) / 60_000);
+  } catch {
+    return 0;
+  }
+}
 
 interface GadgetDevice {
   id: string;
@@ -88,7 +212,9 @@ interface GadgetDevice {
   selected_agent: string;
 }
 
-async function deviceFromToken(request: { headers: Record<string, unknown> }): Promise<GadgetDevice | null> {
+async function deviceFromToken(request: {
+  headers: Record<string, unknown>;
+}): Promise<GadgetDevice | null> {
   const auth = String(request.headers.authorization ?? '');
   const match = /^Bearer (.+)$/.exec(auth);
   if (!match) return null;
@@ -113,19 +239,96 @@ async function agentList() {
       name: b.name,
       job: b.job,
       avatar: b.avatar,
-      avatarFile: `avatar_${b.name.toLowerCase().replace(/[^a-z]+/g, '_')}.png`,
+      avatarFile: hasAvatar(`avatar_${b.name.toLowerCase().replace(/[^a-z]+/g, '_')}.png`),
     })),
   ];
 }
 
+// With auto-approve on (Settings > Approvals) Nod answers approvals itself
+// within seconds, so the gadget only hears about one that is still pending
+// after that. to_jsonb keeps this working on a Nod without the setting.
+const NEEDS_OWNER = `(a.created_at < now() - interval '20 seconds' OR NOT COALESCE(
+  (SELECT (to_jsonb(p)->>'auto_approve')::boolean FROM preferences p WHERE p.owner_id = a.owner_id), false))`;
+
+type TurnState = 'running' | 'needs_approval' | 'done' | 'failed' | 'cancelled';
+
+// Where a gadget turn stands now. Approving something ends the turn that
+// asked and continues in the approval's execution turn, so follow that
+// chain and answer with the newest reply anywhere along it.
+async function turnProgress(turnId: string) {
+  const { rows } = await pool.query<{
+    id: string;
+    status: string;
+    reason: string | null;
+    needsOwner: boolean;
+    handingOver: boolean | null;
+  }>(
+    `WITH RECURSIVE chain(id, depth) AS (
+       SELECT $1::uuid, 0
+       UNION
+       SELECT a.execution_turn_id, c.depth + 1 FROM chain c
+       JOIN approvals a ON a.turn_id = c.id AND a.owner_id = $2
+       WHERE a.execution_turn_id IS NOT NULL AND c.depth < 20)
+     SELECT u.id, u.status, u.waiting_reason AS reason,
+       EXISTS (SELECT 1 FROM approvals a WHERE a.turn_id = u.id AND a.owner_id = $2
+         AND a.status = 'pending' AND ${NEEDS_OWNER}) AS "needsOwner",
+       u.finished_at > now() - interval '15 seconds' AND EXISTS (SELECT 1 FROM approvals a
+         WHERE a.turn_id = u.id AND a.owner_id = $2 AND a.execution_turn_id IS NULL
+         AND a.status NOT IN ('declined', 'expired')) AS "handingOver"
+     FROM chain c
+     JOIN turns u ON u.id = c.id AND u.owner_id = $2
+     ORDER BY c.depth, u.created_at`,
+    [turnId, ownerId],
+  );
+  const last = rows.at(-1);
+  if (!last) return null;
+  let state: TurnState = 'running';
+  if (last.status === 'succeeded') state = 'done';
+  else if (last.status === 'failed') state = 'failed';
+  // Approving cancels the turn that asked and starts another in its place.
+  else if (last.status === 'cancelled') state = last.handingOver ? 'running' : 'cancelled';
+  // A question back to the owner is an answer: it gets shown and spoken.
+  else if (last.status === 'waiting')
+    state = last.reason !== 'approval' ? 'done' : last.needsOwner ? 'needs_approval' : 'running';
+  const { rows: messages } = await pool.query<{
+    id: string;
+    text: string;
+    botId: string | null;
+    botName: string | null;
+  }>(
+    `SELECT m.id, m.text, b.id AS "botId", b.name AS "botName" FROM messages m
+     LEFT JOIN bots b ON b.id = COALESCE(m.speaker_bot_id, m.bot_id) AND b.owner_id = m.owner_id
+     WHERE m.owner_id = $1 AND m.role = 'assistant' AND m.turn_id = ANY($2::uuid[])
+       AND m.text <> '' AND m.hidden_at IS NULL
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
+    [ownerId, rows.map((row) => row.id)],
+  );
+  return { state, message: messages[0] };
+}
+
 export async function registerGadget(app: FastifyInstance, dependencies: AppDependencies) {
   const speech = dependencies.speech;
+  const speak = async (text: string): Promise<Buffer> => {
+    const made = await speech!.synthesize(spokenText(text));
+    // Nod's voices return Opus or MP3; the gadget plays PCM WAV only.
+    if (!dependencies.normalizeAudio) throw new Error('Audio conversion is not available.');
+    return Buffer.from(await dependencies.normalizeAudio(made.bytes, made.mimeType));
+  };
   const submit = dependencies.submitMessage ?? submitUserMessage;
 
   // Raw audio turns arrive as audio/wav (or octet-stream), not JSON.
-  for (const type of ['audio/wav', 'audio/x-wav', 'application/octet-stream']) {
-    app.addContentTypeParser(type, { parseAs: 'buffer', bodyLimit: 26 * 1024 * 1024 }, (_req, body, done) =>
-      done(null, body),
+  // Screen captures arrive as image/bmp.
+  for (const type of [
+    'audio/wav',
+    'audio/x-wav',
+    'application/octet-stream',
+    'image/bmp',
+    gadgetAudioType,
+  ]) {
+    app.addContentTypeParser(
+      type,
+      { parseAs: 'buffer', bodyLimit: 26 * 1024 * 1024 },
+      (_req, body, done) => done(null, body),
     );
   }
 
@@ -171,24 +374,44 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
       created_at timestamptz NOT NULL DEFAULT now(),
       acked_at timestamptz
     );
+    CREATE TABLE IF NOT EXISTS gadget_screenshots (
+      device_id uuid PRIMARY KEY REFERENCES gadget_devices(id),
+      data bytea NOT NULL,
+      content_type text NOT NULL DEFAULT 'image/bmp',
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    -- Which turns a gadget may ask about: only the ones it started.
+    CREATE TABLE IF NOT EXISTS gadget_turns (
+      turn_id uuid NOT NULL,
+      device_id uuid NOT NULL REFERENCES gadget_devices(id) ON DELETE CASCADE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (turn_id, device_id)
+    );
   `);
 
   // ---------- pairing ----------
   app.post('/api/gadget/pairing-codes', async (request) => {
     // Owner-only: relies on the web session guard like other /api routes.
     const body = z.object({ deviceName: z.string().max(60).optional() }).parse(request.body ?? {});
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(randomInt(100000, 1000000));
     await pool.query(
       `INSERT INTO gadget_pairing_codes (code, owner_id, device_name, expires_at)
        VALUES ($1, $2, $3, now() + ($4 || ' milliseconds')::interval)`,
       [code, ownerId, body.deviceName ?? 'Nod Gadget', PAIRING_TTL_MS],
     );
-    return { code, expiresAt: new Date(Date.now() + PAIRING_TTL_MS).toISOString() };
+    return {
+      code,
+      expiresAt: new Date(Date.now() + PAIRING_TTL_MS).toISOString(),
+      // What to type on the gadget; the page falls back to its own address.
+      address: gadgetUrl()?.origin ?? null,
+    };
   });
 
   app.post('/api/gadget/pair', async (request, reply) => {
     if (pairRateLimited(request.ip))
-      return reply.code(429).send({ error: 'Too many pairing attempts. Wait a few minutes and try again.' });
+      return reply
+        .code(429)
+        .send({ error: 'Too many pairing attempts. Wait a few minutes and try again.' });
     const body = z
       .object({
         code: z.string(),
@@ -223,12 +446,38 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
     await pool.query(
       `INSERT INTO gadget_devices (id, owner_id, name, model, token_hash, firmware)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, ownerId, body.name ?? rows[0].device_name, body.model ?? '', tokenHash(token), body.firmware ?? null],
+      [
+        id,
+        ownerId,
+        body.name ?? rows[0].device_name,
+        body.model ?? '',
+        tokenHash(token),
+        body.firmware ?? null,
+      ],
     );
-    return reply.code(201).send({ deviceId: id, deviceToken: token, agents: await agentList(), selectedAgentId: 'auto' });
+    return reply.code(201).send({
+      deviceId: id,
+      deviceToken: token,
+      agents: await agentList(),
+      selectedAgentId: 'auto',
+    });
   });
 
   // ---------- owner: device list / find-me / agents ----------
+  // The phone app looks here for a newer version of itself. It has no Nod
+  // session, and the files are the same ones that are public on GitHub.
+  app.get('/api/gadget/app', async () => phoneApp());
+  app.get('/api/gadget/app/:file', async (request, reply) => {
+    const { file } = request.params as { file: string };
+    const path = Object.hasOwn(appTypes, file) ? appFile(file) : undefined;
+    if (!path) return reply.code(404).send({ error: 'Not found' });
+    return reply
+      .header('Content-Type', appTypes[file])
+      .header('Content-Length', (await stat(path)).size)
+      .header('Content-Disposition', `attachment; filename="${file}"`)
+      .send(createReadStream(path));
+  });
+
   app.get('/api/gadget/devices', async () => {
     const { rows } = await pool.query(
       `SELECT id, name, model, battery, rssi, firmware, selected_agent,
@@ -237,7 +486,7 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
        FROM gadget_devices WHERE owner_id = $1 ORDER BY paired_at`,
       [ownerId],
     );
-    return { devices: rows };
+    return { devices: rows, phoneApp: await phoneApp() };
   });
 
   app.post('/api/gadget/devices/:id/find-me', async (request, reply) => {
@@ -252,16 +501,48 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
     return reply.code(201).send({ command });
   });
 
+  // Ask a gadget to capture its screen (owner-only). The device picks the
+  // command up on its next poll, snapshots the LVGL screen, uploads the
+  // BMP to POST /api/gadget/screenshot and acks the command.
+  app.post('/api/gadget/devices/:id/screenshot', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const command = { id: randomUUID(), deviceId: id, type: 'screenshot' };
+    const { rowCount } = await pool.query(
+      `INSERT INTO gadget_commands (id, owner_id, device_id, type) SELECT $1, $2, id, 'screenshot'
+       FROM gadget_devices WHERE id = $3 AND owner_id = $2`,
+      [command.id, ownerId, id],
+    );
+    if (!rowCount) return reply.code(404).send({ error: 'No such device' });
+    return reply.code(201).send({ command });
+  });
+
+  // The latest screen capture a gadget uploaded (owner-only).
+  app.get('/api/gadget/devices/:id/screenshot', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { rows } = await pool.query(
+      `SELECT s.data, s.content_type FROM gadget_screenshots s
+       JOIN gadget_devices d ON d.id = s.device_id
+       WHERE s.device_id = $1 AND d.owner_id = $2`,
+      [id, ownerId],
+    );
+    if (!rows[0]) return reply.code(404).send({ error: 'No screenshot yet' });
+    return reply.type(rows[0].content_type).send(rows[0].data);
+  });
+
   // Revoke a gadget (owner-only): deleting the device row takes its
   // token hash with it, so the device's token stops working at once.
   // Queued commands for it are deleted first (FK has no cascade).
   app.delete('/api/gadget/devices/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    await pool.query(`DELETE FROM gadget_commands WHERE device_id = $1 AND owner_id = $2`, [id, ownerId]);
-    const { rowCount } = await pool.query(`DELETE FROM gadget_devices WHERE id = $1 AND owner_id = $2`, [
+    await pool.query(`DELETE FROM gadget_commands WHERE device_id = $1 AND owner_id = $2`, [
       id,
       ownerId,
     ]);
+    await pool.query(`DELETE FROM gadget_screenshots WHERE device_id = $1`, [id]);
+    const { rowCount } = await pool.query(
+      `DELETE FROM gadget_devices WHERE id = $1 AND owner_id = $2`,
+      [id, ownerId],
+    );
     if (!rowCount) return reply.code(404).send({ error: 'No such device' });
     return { ok: true };
   });
@@ -275,43 +556,83 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
   app.post('/api/gadget/heartbeat', async (request, reply) => {
     const device = await deviceFromToken(request);
     if (!device) return reply.code(401).send({ error: 'Device token required' });
-    const body = z.object({ battery: z.number().optional(), rssi: z.number().optional(), firmware: z.string().optional() }).parse(request.body ?? {});
-    await pool.query(`UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware) WHERE id = $4`, [
-      body.battery ?? null,
-      body.rssi ?? null,
-      body.firmware ?? null,
-      device.id,
-    ]);
+    const body = z
+      .object({
+        battery: z.number().optional(),
+        rssi: z.number().optional(),
+        firmware: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    await pool.query(
+      `UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware) WHERE id = $4`,
+      [body.battery ?? null, body.rssi ?? null, body.firmware ?? null, device.id],
+    );
     return { ok: true };
   });
 
   app.get('/api/gadget/poll', async (request, reply) => {
     const device = await deviceFromToken(request);
     if (!device) return reply.code(401).send({ error: 'Device token required' });
-    const commands = (await pool.query(
-      `SELECT id, type FROM gadget_commands WHERE device_id = $1 AND status = 'pending' ORDER BY created_at`,
-      [device.id],
-    )).rows;
+    const commands = (
+      await pool.query(
+        `SELECT id, type FROM gadget_commands WHERE device_id = $1 AND status = 'pending' ORDER BY created_at`,
+        [device.id],
+      )
+    ).rows;
     // Pending approvals from Nod's real approvals table.
-    const approvals = (await pool.query(
-      `SELECT a.id, a.title, a.action, a.args FROM approvals a
-       WHERE a.owner_id = $1 AND a.status = 'pending'
+    const approvals = (
+      await pool.query(
+        `SELECT a.id, a.title, a.action, a.args, a.card_question FROM approvals a
+       WHERE a.owner_id = $1 AND a.status = 'pending' AND ${NEEDS_OWNER}
        ORDER BY a.created_at DESC LIMIT 4`,
-      [ownerId],
-    )).rows.map((a: { id: string; title: string; action: string; args: unknown }) => ({
-      id: a.id,
-      title: a.title,
-      action: a.action,
-      detail: typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {}),
-    }));
+        [ownerId],
+      )
+    ).rows.map(
+      (a: {
+        id: string;
+        title: string | null;
+        action: string;
+        args: unknown;
+        card_question: string | null;
+      }) => ({
+        id: a.id,
+        title: gadgetText(a.title || a.action, 90),
+        action: a.action,
+        detail: gadgetText(
+          a.card_question || (typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {})),
+          220,
+        ),
+      }),
+    );
     // Nod's tasks table tracks state in `state` (open/closed/...), not a
     // `status` column; map it onto the gadget protocol's status field.
-    const tasks = (await pool.query(
-      `SELECT id, title, state AS status, 'Nod' AS "agentName" FROM tasks
-       WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 12`,
-      [ownerId],
-    )).rows;
-    return { commands, approvals, tasks, selectedAgentId: device.selected_agent, agents: await agentList() };
+    const tasks = (
+      await pool.query(
+        `SELECT t.id, t.title, t.state AS status, COALESCE(b.name, 'Nod') AS "agentName" FROM tasks t
+       LEFT JOIN bots b ON b.id = t.bot_id AND b.owner_id = t.owner_id
+       WHERE t.owner_id = $1 ORDER BY (t.state = 'open') DESC, t.created_at DESC LIMIT 12`,
+        [ownerId],
+      )
+    ).rows.map((t: { title: string }) => ({ ...t, title: gadgetText(t.title, 90) }));
+    const zone = (
+      await pool.query('SELECT time_zone FROM preferences WHERE owner_id = $1', [ownerId])
+    ).rows[0]?.time_zone as string | undefined;
+    const agents = (await agentList()).map((agent) => ({
+      ...agent,
+      name: gadgetText(agent.name, 30),
+      job: gadgetText(agent.job, 60),
+    }));
+    return {
+      commands,
+      approvals,
+      tasks,
+      selectedAgentId: device.selected_agent,
+      agents,
+      clock: {
+        epoch: Math.floor(Date.now() / 1000),
+        utcOffsetMinutes: utcOffsetMinutes(zone || 'UTC'),
+      },
+    };
   });
 
   app.post('/api/gadget/agent', async (request, reply) => {
@@ -319,13 +640,16 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
     if (!device) return reply.code(401).send({ error: 'Device token required' });
     const body = z.object({ agentId: z.string() }).parse(request.body ?? {});
     if (body.agentId !== 'auto' && body.agentId !== 'nod') {
-      const { rows } = await pool.query(`SELECT 1 FROM bots WHERE id = $1 AND owner_id = $2 AND archived_at IS NULL`, [
-        body.agentId,
-        ownerId,
-      ]);
+      const { rows } = await pool.query(
+        `SELECT 1 FROM bots WHERE id = $1 AND owner_id = $2 AND archived_at IS NULL`,
+        [body.agentId, ownerId],
+      );
       if (!rows[0]) return reply.code(400).send({ error: 'Unknown agentId' });
     }
-    await pool.query(`UPDATE gadget_devices SET selected_agent = $1 WHERE id = $2`, [body.agentId, device.id]);
+    await pool.query(`UPDATE gadget_devices SET selected_agent = $1 WHERE id = $2`, [
+      body.agentId,
+      device.id,
+    ]);
     return { selectedAgentId: body.agentId };
   });
 
@@ -344,20 +668,55 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
       if (!speech?.transcriptionConfigured)
         return reply.code(501).send({ error: 'Voice transcription is not set up in Nod yet' });
       const audio = request.body as Buffer;
-      text = await speech.transcribe({ bytes: new Uint8Array(audio), mimeType: String(request.headers['content-type']), name: 'gadget.wav' });
+      const compressed = request.headers['content-type'] === gadgetAudioType;
+      try {
+        text = await speech.transcribe({
+          bytes: new Uint8Array(compressed ? decodeGadgetAudio(audio) : audio),
+          mimeType: compressed ? 'audio/wav' : String(request.headers['content-type']),
+          name: 'gadget.wav',
+        });
+      } catch (error) {
+        // These messages are written for the owner ("No speech was detected...").
+        request.log.warn({ err: error }, 'gadget transcription failed');
+        return reply.code(422).send({
+          error: gadgetText(
+            error instanceof Error ? error.message : 'Could not understand the recording.',
+            160,
+          ),
+        });
+      }
     }
 
     // sourceId must be unique per turn: turns are deduped on (owner_id,
     // source_id), so a constant per-device sourceId silently swallowed
     // every voice turn after the device's first (found in live testing
     // 2026-12-23 — the second request never created a turn or a message).
-    const botId = device.selected_agent !== 'auto' && device.selected_agent !== 'nod' ? device.selected_agent : undefined;
+    const botId =
+      device.selected_agent !== 'auto' && device.selected_agent !== 'nod'
+        ? device.selected_agent
+        : undefined;
     const submittedAt = new Date();
-    const submitted = await submit(text, [], { botId, channel: 'web', sourceId: `gadget:${device.id}:${randomUUID()}` });
+    // The gadget names each recording, so re-sending one after a dropped
+    // connection finds the first turn instead of asking Nod twice.
+    const sent = z.uuid().safeParse(request.headers['x-gadget-request-id']);
+    const requestId = sent.success ? sent.data : randomUUID();
+    const submitted = await submit(text, [], {
+      botId,
+      channel: 'web',
+      sourceId: `gadget:${device.id}:${requestId}`,
+    });
+    await pool.query(
+      `INSERT INTO gadget_turns (turn_id, device_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [submitted.turnId, device.id],
+    );
+    // ?async=1: hand back the turn at once; the gadget follows it with
+    // GET /api/gadget/turns/:id. Nod turns often run for minutes.
+    if ((request.query as { async?: string }).async === '1')
+      return reply.code(202).send({ turnId: submitted.turnId, transcript: gadgetText(text, 300) });
 
     // The turn runs async in Nod; poll for the assistant reply IN THE SAME
     // THREAD the submission landed in (submit returns threadId/turnId).
-    // Scoping to the thread matters: the owner's Nod is busy with other
+    // Scoping to the thread matters: a real Nod is busy with other
     // conversations, and a global "latest assistant message" search would
     // happily return somebody else's reply (found in live testing).
     let replyText = '';
@@ -379,21 +738,27 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
         agentName = rows[0].botName ?? 'Nod';
       }
     }
-    if (!replyText) return reply.code(202).send({ status: 'running', note: 'Nod is still working; the reply will appear in tasks' });
+    if (!replyText)
+      return reply
+        .code(202)
+        .send({ status: 'running', note: 'Nod is still working; the reply will appear in tasks' });
 
     let audioUrl: string | null = null;
-    if (speech.configured) {
+    if (speech?.configured) {
       try {
-        const audio = await speech.synthesize(replyText.slice(0, 1000));
         const key = randomUUID();
-        ttsCache.set(key, { bytes: audio.bytes, mimeType: audio.mimeType, at: Date.now() });
+        await cacheSpeech(key, () => speak(replyText));
         audioUrl = `/api/gadget/tts/${key}.wav`;
       } catch {
         audioUrl = null; // captions still reach the device
       }
     }
     const agentsNow = await agentList();
-    const agent = agentsNow.find((a) => a.id === agentId) ?? { id: agentId, name: agentName, avatarFile: 'avatar_nod.png' };
+    const agent = agentsNow.find((a) => a.id === agentId) ?? {
+      id: agentId,
+      name: agentName,
+      avatarFile: 'avatar_nod.png',
+    };
     return { taskId: randomUUID(), agent, replyText, caption: replyText, audioUrl };
   });
 
@@ -403,8 +768,66 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
     const { key } = request.params as { key: string };
     const hit = ttsCache.get(key.replace(/\.wav$/, ''));
     if (!hit) return reply.code(404).send({ error: 'Audio expired' });
-    ttsCache.delete(key.replace(/\.wav$/, ''));
-    return reply.type(hit.mimeType).send(hit.bytes);
+    return reply.type('audio/wav').send(await hit.audio);
+  });
+
+  const ownTurn = async (device: GadgetDevice, id: string) =>
+    z.uuid().safeParse(id).success &&
+    Boolean(
+      (
+        await pool.query('SELECT 1 FROM gadget_turns WHERE turn_id = $1 AND device_id = $2', [
+          id,
+          device.id,
+        ])
+      ).rowCount,
+    );
+
+  // Follow a turn this gadget started.
+  app.get('/api/gadget/turns/:id', async (request, reply) => {
+    const device = await deviceFromToken(request);
+    if (!device) return reply.code(401).send({ error: 'Device token required' });
+    const { id } = request.params as { id: string };
+    const progress = (await ownTurn(device, id)) ? await turnProgress(id) : null;
+    if (!progress) return reply.code(404).send({ error: 'No such turn' });
+    const { state, message } = progress;
+    const replyText = message ? gadgetText(message.text) : '';
+    const finished = state === 'done' && Boolean(replyText);
+    const audio = finished && Boolean(speech?.configured) && Boolean(dependencies.normalizeAudio);
+    // Start speaking work now so it is ready when the gadget asks for it.
+    if (audio) void cacheSpeech(message!.id, () => speak(message!.text)).catch(() => {});
+    return {
+      state,
+      replyText,
+      agent: { id: message?.botId ?? 'nod', name: gadgetText(message?.botName ?? 'Nod', 30) },
+      audioUrl: audio ? `/api/gadget/turns/${id}/audio` : null,
+    };
+  });
+
+  app.get('/api/gadget/turns/:id/audio', async (request, reply) => {
+    const device = await deviceFromToken(request);
+    if (!device) return reply.code(401).send({ error: 'Device token required' });
+    const { id } = request.params as { id: string };
+    const progress = (await ownTurn(device, id)) ? await turnProgress(id) : null;
+    const message = progress?.message;
+    if (!message || progress.state !== 'done' || !speech?.configured)
+      return reply.code(404).send({ error: 'No audio for this turn' });
+    try {
+      const work = cacheSpeech(message.id, () => speak(message.text));
+      let timer: NodeJS.Timeout | undefined;
+      const ready = await Promise.race([
+        work,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 15_000);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (!ready) return reply.code(202).send({ status: 'pending' });
+      if ((request.query as { format?: string }).format === 'adpcm')
+        return reply.type(gadgetAudioType).send(encodeGadgetAudio(ready));
+      return reply.type('audio/wav').send(ready);
+    } catch (error) {
+      request.log.warn({ err: error }, 'gadget speech failed');
+      return reply.code(502).send({ error: 'Audio could not be generated' });
+    }
   });
 
   app.post('/api/gadget/approvals/:id/decision', async (request, reply) => {
@@ -443,14 +866,31 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
     return { ok: true };
   });
 
+  // Screen capture upload (device-token): the device renders its current
+  // LVGL screen to a BMP and posts the raw bytes; only the latest capture
+  // per device is kept.
+  app.post('/api/gadget/screenshot', async (request, reply) => {
+    const device = await deviceFromToken(request);
+    if (!device) return reply.code(401).send({ error: 'Device token required' });
+    const body = request.body as Buffer;
+    if (!body || body.length < 54) return reply.code(400).send({ error: 'Empty screenshot' });
+    await pool.query(
+      `INSERT INTO gadget_screenshots (device_id, data, content_type, created_at)
+       VALUES ($1, $2, 'image/bmp', now())
+       ON CONFLICT (device_id) DO UPDATE SET data = EXCLUDED.data, created_at = now()`,
+      [device.id, body],
+    );
+    return { ok: true, bytes: body.length };
+  });
+
   app.post('/api/gadget/commands/:id/ack', async (request, reply) => {
     const device = await deviceFromToken(request);
     if (!device) return reply.code(401).send({ error: 'Device token required' });
     const { id } = request.params as { id: string };
-    await pool.query(`UPDATE gadget_commands SET status = 'acked', acked_at = now() WHERE id = $1 AND device_id = $2`, [
-      id,
-      device.id,
-    ]);
+    await pool.query(
+      `UPDATE gadget_commands SET status = 'acked', acked_at = now() WHERE id = $1 AND device_id = $2`,
+      [id, device.id],
+    );
     return { ok: true };
   });
 }

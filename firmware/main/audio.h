@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
@@ -6,23 +7,26 @@
 // Speaker through the board's ES8311 DAC, microphones through its
 // ES7210 ADC (esp_codec_dev; split exactly as in Waveshare's BSP).
 // Sample format everywhere: 16 kHz, 16-bit, mono PCM.
-
 #define AUDIO_SAMPLE_RATE 16000
 
 esp_err_t audio_init(void);
 
-// Start/stop push-to-talk capture. Captured PCM accumulates in PSRAM.
+// Push-to-talk capture into PSRAM, up to 60 s.
 esp_err_t audio_record_start(void);
-// Stops capture; returns the buffer (WAV file bytes, ready to POST).
-// Caller frees with audio_buffer_free().
-esp_err_t audio_record_stop(uint8_t **out_wav, size_t *out_len);
-// Rough input level 0..100 while recording (drives the listening meter).
-int audio_input_level(void);
+bool audio_record_full(void);
+// The recording, compressed (adpcm.h). It stays valid until the next one.
+#define AUDIO_TYPE "audio/x-nod-adpcm"
+esp_err_t audio_record_stop(const uint8_t **out, size_t *out_len, int *out_ms);
+int audio_input_level(void); // 0..100 while recording
 
-// Play a complete WAV file (16-bit PCM). Blocks until done or timeout.
-esp_err_t audio_play_wav(const uint8_t *wav, size_t len);
+// Reply playback, fed by nod_stream(): prepare, feed..., end. Playback runs
+// in its own task; stop can be called from any task at any time.
+void audio_play_prepare(void);
+bool audio_play_feed(const uint8_t *data, size_t len, size_t total, void *arg);
+void audio_play_end(void);
+void audio_play_stop(void);
+bool audio_playing(void);
 
-// Play a loud two-tone beep (Find Me). Blocks for ~1.2 s.
-esp_err_t audio_beep(void);
-
-void audio_buffer_free(uint8_t *buf);
+void audio_set_volume(int percent);
+void audio_blip(void); // short sample at the current volume
+void audio_beep(void); // Find Me, always loud; blocks for ~0.6 s

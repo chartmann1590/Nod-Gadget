@@ -1,381 +1,414 @@
 #include "nod_api.h"
 
-// Builder config (server address + Wi-Fi) lives in ONE place:
-// nod_config.h — see that file. Nothing network-shaped is hard-coded
-// anywhere else in the firmware.
-#include "nod_config.h"
-
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "ble.h"
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
-#include "esp_event.h"
-#include "esp_http_client.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/event_groups.h"
+#include "esp_timer.h"
+#include "net.h"
 #include "nvs.h"
-
-const nod_agent_t NOD_AGENTS[NOD_AGENT_COUNT] = {
-    {"nod", "Nod", "Main assistant", &avatar_nod},
-    {NOD_AGENT_ID_PC_OPERATOR, "PC Operator", "Chrome + Windows desktop", &avatar_pc_operator},
-    {NOD_AGENT_ID_HOMELAB, "Homelab", "RMM, Home Assistant, n8n", &avatar_homelab},
-    {NOD_AGENT_ID_CHURCH, "Church", "Slides + streaming", &avatar_church},
-    {NOD_AGENT_ID_CALLS, "Calls", "Front desk", &avatar_calls},
-    {NOD_AGENT_ID_CONTENT, "Content", "Articles + podcast", &avatar_content},
-};
-
-const nod_agent_t *nod_agent_by_id(const char *id)
-{
-    if (!id) return &NOD_AGENTS[0];
-    for (int i = 0; i < NOD_AGENT_COUNT; i++) {
-        if (strcmp(NOD_AGENTS[i].id, id) == 0) return &NOD_AGENTS[i];
-    }
-    return &NOD_AGENTS[0];
-}
 
 static const char *TAG = "nod_api";
 nod_settings_t g_settings;
+volatile bool g_online, g_ringing;
 
 #define NVS_NS "nodgadget"
+#define MAX_RESPONSE (256 * 1024)
 
+// ---------------- Settings ----------------
 esp_err_t nod_settings_load(void)
 {
     memset(&g_settings, 0, sizeof(g_settings));
-    strlcpy(g_settings.bridge_url, NOD_SERVER_URL, sizeof(g_settings.bridge_url));
     strlcpy(g_settings.selected_agent, NOD_AUTO_ID, sizeof(g_settings.selected_agent));
+    g_settings.volume = 80;
+    g_settings.brightness = 80;
+    g_settings.sleep_s = 60;
     nvs_handle_t nvs;
-    esp_err_t err = nvs_open(NVS_NS, NVS_READONLY, &nvs);
-    if (err != ESP_OK) return ESP_OK; // first boot: defaults are fine
-    size_t len;
-    len = sizeof(g_settings.bridge_url);
-    nvs_get_str(nvs, "url", g_settings.bridge_url, &len);
+    if (nvs_open(NVS_NS, NVS_READONLY, &nvs) != ESP_OK) return ESP_OK; // first boot
+    size_t len = sizeof(g_settings.server_url);
+    nvs_get_str(nvs, "url", g_settings.server_url, &len);
     len = sizeof(g_settings.device_token);
-    if (nvs_get_str(nvs, "token", g_settings.device_token, &len) == ESP_OK && len > 1) g_settings.paired = true;
+    nvs_get_str(nvs, "token", g_settings.device_token, &len);
     len = sizeof(g_settings.device_id);
     nvs_get_str(nvs, "devid", g_settings.device_id, &len);
     len = sizeof(g_settings.selected_agent);
     nvs_get_str(nvs, "agent", g_settings.selected_agent, &len);
+    nvs_get_i32(nvs, "volume", &g_settings.volume);
+    nvs_get_i32(nvs, "bright", &g_settings.brightness);
+    nvs_get_i32(nvs, "sleep", &g_settings.sleep_s);
     nvs_close(nvs);
+    g_settings.paired = g_settings.device_token[0] != 0;
     return ESP_OK;
 }
 
 esp_err_t nod_settings_save(void)
 {
     nvs_handle_t nvs;
-    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &nvs));
-    nvs_set_str(nvs, "url", g_settings.bridge_url);
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    nvs_set_str(nvs, "url", g_settings.server_url);
     nvs_set_str(nvs, "token", g_settings.device_token);
     nvs_set_str(nvs, "devid", g_settings.device_id);
     nvs_set_str(nvs, "agent", g_settings.selected_agent);
-    esp_err_t err = nvs_commit(nvs);
+    nvs_set_i32(nvs, "volume", g_settings.volume);
+    nvs_set_i32(nvs, "bright", g_settings.brightness);
+    nvs_set_i32(nvs, "sleep", g_settings.sleep_s);
+    err = nvs_commit(nvs);
     nvs_close(nvs);
     return err;
 }
 
-// ---------------- Wi-Fi ----------------
-static EventGroupHandle_t s_wifi_events;
-#define WIFI_OK_BIT BIT0
-
-static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
+void nod_forget_pairing(void)
 {
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupClearBits(s_wifi_events, WIFI_OK_BIT);
-        esp_wifi_connect();
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        xEventGroupSetBits(s_wifi_events, WIFI_OK_BIT);
+    g_settings.paired = false;
+    g_settings.device_token[0] = g_settings.device_id[0] = 0;
+    strlcpy(g_settings.selected_agent, NOD_AUTO_ID, sizeof(g_settings.selected_agent));
+    nod_settings_save();
+}
+
+// ---------------- HTTP ----------------
+static esp_err_t on_http(esp_http_client_event_t *evt)
+{
+    nod_conn_t *c = evt->user_data;
+    if (evt->event_id != HTTP_EVENT_ON_DATA || evt->data_len <= 0) return ESP_OK;
+    size_t need = c->len + evt->data_len + 1;
+    if (need > MAX_RESPONSE) {
+        c->overflow = true;
+        return ESP_FAIL;
     }
-}
-
-esp_err_t nod_wifi_start(void)
-{
-    s_wifi_events = xEventGroupCreate();
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL));
-    wifi_config_t wifi_cfg = {0};
-    strlcpy((char *)wifi_cfg.sta.ssid, NOD_WIFI_SSID, sizeof(wifi_cfg.sta.ssid));
-    strlcpy((char *)wifi_cfg.sta.password, NOD_WIFI_PASSWORD, sizeof(wifi_cfg.sta.password));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg));
-    ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_LOGI(TAG, "Wi-Fi started for SSID '%s'", NOD_WIFI_SSID);
-    return ESP_OK;
-}
-
-bool nod_wifi_connected(void)
-{
-    return s_wifi_events && (xEventGroupGetBits(s_wifi_events) & WIFI_OK_BIT);
-}
-
-int nod_wifi_rssi(void)
-{
-    wifi_ap_record_t ap;
-    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) return ap.rssi;
-    return 0;
-}
-
-// ---------------- HTTP plumbing ----------------
-typedef struct {
-    uint8_t *buf;
-    size_t len;
-    size_t cap;
-} mem_buf_t;
-
-static esp_err_t http_collect(esp_http_client_event_t *evt)
-{
-    mem_buf_t *m = evt->user_data;
-    if (evt->event_id == HTTP_EVENT_ON_DATA && evt->data_len > 0) {
-        if (m->len + evt->data_len + 1 > m->cap) {
-            size_t cap = (m->len + evt->data_len + 1) * 2;
-            uint8_t *nb = realloc(m->buf, cap);
-            if (!nb) return ESP_ERR_NO_MEM;
-            m->buf = nb;
-            m->cap = cap;
+    if (need > c->cap) {
+        uint8_t *grown = heap_caps_realloc(c->body, need * 2, MALLOC_CAP_SPIRAM);
+        if (!grown) {
+            c->overflow = true;
+            return ESP_ERR_NO_MEM;
         }
-        memcpy(m->buf + m->len, evt->data, evt->data_len);
-        m->len += evt->data_len;
-        m->buf[m->len] = 0;
+        c->body = grown;
+        c->cap = need * 2;
     }
+    memcpy(c->body + c->len, evt->data, evt->data_len);
+    c->len += evt->data_len;
+    c->body[c->len] = 0;
     return ESP_OK;
 }
 
-// One request. path_or_url starting with "http" is used as-is, otherwise it
-// is appended to the bridge base URL. Returns the HTTP status or -1.
-static int http_request(const char *method, const char *path_or_url,
-                        const char *content_type, const uint8_t *body, size_t body_len,
-                        bool auth, mem_buf_t *out)
+static void drop(nod_conn_t *c)
 {
-    char url[320];
-    if (strncmp(path_or_url, "http", 4) == 0) {
-        strlcpy(url, path_or_url, sizeof(url));
+    if (c->client) esp_http_client_cleanup(c->client);
+    c->client = NULL;
+}
+
+// The phone first. When it is there but twice in a row does not get through,
+// Wi-Fi gets a few minutes.
+static volatile int64_t s_phone_bad_until;
+static volatile int s_phone_misses;
+bool nod_phone_works(void) { return ble_internet() && ble_near() && esp_timer_get_time() >= s_phone_bad_until; }
+bool nod_via_phone(void) { return ble_internet() && (!net_connected() || nod_phone_works()); }
+bool nod_reachable(void) { return net_connected() || ble_internet(); }
+
+bool nod_server_address(char *out, size_t len, bool with_port)
+{
+    const char *host = strstr(g_settings.server_url, "://");
+    if (!host) return false;
+    host += 3;
+    size_t n = strcspn(host, "/?#");
+    if (!n || n >= len) return false;
+    memcpy(out, host, n);
+    out[n] = 0;
+    if (with_port && !strchr(out, ':')) strlcat(out, strncmp(g_settings.server_url, "https", 5) ? ":80" : ":443", len);
+    return true;
+}
+
+// Point the connection at a path on our server (never anywhere else: the
+// device token goes with every request).
+static bool prepare(nod_conn_t *c, esp_http_client_method_t method, const char *path, const char *type,
+                    const void *body, size_t len, const char *request_id, int timeout_ms)
+{
+    char url[320], address[128];
+    if (!nod_server_address(address, sizeof(address), false)) return false;
+    bool phone = nod_via_phone();
+    char host[128];
+    strlcpy(host, address, sizeof(host));
+    host[strcspn(host, ":")] = 0;
+    if (phone != c->phone || strcmp(host, c->host)) drop(c);
+    c->phone = phone;
+    strlcpy(c->host, host, sizeof(c->host));
+    if (phone) { // same request, but through the tunnel in ble.c
+        timeout_ms += 15000;
+        bool tls = !strncmp(g_settings.server_url, "https", 5);
+        const char *base = strstr(g_settings.server_url, "://") + 3 + strlen(address);
+        snprintf(url, sizeof(url), "%s://127.0.0.1:%d%s%s", tls ? "https" : "http", BLE_TUNNEL_PORT, base, path);
+    } else snprintf(url, sizeof(url), "%s%s", g_settings.server_url, path);
+    if (!c->client) {
+        esp_http_client_config_t cfg = {
+            .url = url,
+            .event_handler = on_http,
+            .user_data = c,
+            .timeout_ms = timeout_ms,
+            .buffer_size = 4096,
+            .buffer_size_tx = 2048,
+            .keep_alive_enable = true,
+            .disable_auto_redirect = true, // a redirect would take the token elsewhere
+            .crt_bundle_attach = esp_crt_bundle_attach,
+            .common_name = phone ? c->host : NULL, // still must be the real server's certificate
+        };
+        c->client = esp_http_client_init(&cfg);
+        if (!c->client) return false;
     } else {
-        snprintf(url, sizeof(url), "%s%s", g_settings.bridge_url, path_or_url);
+        esp_http_client_set_url(c->client, url);
+        esp_http_client_set_timeout_ms(c->client, timeout_ms);
     }
-    memset(out, 0, sizeof(*out));
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .method = HTTP_METHOD_GET,
-        .event_handler = http_collect,
-        .user_data = out,
-        .timeout_ms = 30000,
-        .buffer_size = 2048,
-        .buffer_size_tx = 4096,
-        // The Nod server is reached over HTTPS (Tailscale serve); verify
-        // with the built-in Mozilla cert bundle.
-        .crt_bundle_attach = esp_crt_bundle_attach,
-    };
-    if (strcmp(method, "POST") == 0) cfg.method = HTTP_METHOD_POST;
-    esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) return -1;
-    if (auth && g_settings.device_token[0]) {
+    if (phone) esp_http_client_set_header(c->client, "Host", address);
+    c->len = 0;
+    c->overflow = false;
+    if (c->body) c->body[0] = 0;
+    esp_http_client_set_method(c->client, method);
+    esp_http_client_set_user_data(c->client, c);
+    if (g_settings.device_token[0]) {
         char header[112];
         snprintf(header, sizeof(header), "Bearer %s", g_settings.device_token);
-        esp_http_client_set_header(client, "Authorization", header);
+        esp_http_client_set_header(c->client, "Authorization", header);
+    } else {
+        esp_http_client_delete_header(c->client, "Authorization");
     }
-    if (content_type) esp_http_client_set_header(client, "Content-Type", content_type);
-    if (body) esp_http_client_set_post_field(client, (const char *)body, (int)body_len);
-    esp_err_t err = esp_http_client_perform(client);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "http %s %s perform failed: %s", method, path_or_url, esp_err_to_name(err));
+    if (request_id) esp_http_client_set_header(c->client, "X-Gadget-Request-Id", request_id);
+    else esp_http_client_delete_header(c->client, "X-Gadget-Request-Id");
+    // set_post_field adds a form Content-Type when none is set, so ours goes last.
+    esp_http_client_set_post_field(c->client, body, (int)len);
+    if (type) esp_http_client_set_header(c->client, "Content-Type", type);
+    else esp_http_client_delete_header(c->client, "Content-Type");
+    return true;
+}
+
+// Every request here is safe to repeat, so a connection the server closed
+// while idle is replaced and the request sent once more.
+static int request(nod_conn_t *c, esp_http_client_method_t method, const char *path, const char *type,
+                   const void *body, size_t len, const char *request_id, int timeout_ms)
+{
+    for (int attempt = 0; attempt < 2; attempt++) {
+        bool reused = c->client != NULL;
+        if (!prepare(c, method, path, type, body, len, request_id, timeout_ms)) return -1;
+        esp_err_t err = esp_http_client_perform(c->client);
+        if (err == ESP_OK && c->phone) s_phone_misses = 0;
+        if (err == ESP_OK && !c->overflow) return esp_http_client_get_status_code(c->client);
+        drop(c);
+        if (!reused) {
+            ESP_LOGW(TAG, "%s failed over %s: %s", path, c->phone ? "phone" : "Wi-Fi", esp_err_to_name(err));
+            if (c->phone && ble_internet() && net_saved_count() && ++s_phone_misses >= 2) {
+                s_phone_misses = 0;
+                s_phone_bad_until = esp_timer_get_time() + 180000000;
+            }
+            return -1;
+        }
     }
-    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : -1;
-    esp_http_client_cleanup(client);
+    return -1;
+}
+
+static int post_json(nod_conn_t *c, const char *path, cJSON *json, int timeout_ms)
+{
+    char *text = cJSON_PrintUnformatted(json);
+    cJSON_Delete(json);
+    if (!text) return -1;
+    int status = request(c, HTTP_METHOD_POST, path, "application/json", text, strlen(text), NULL, timeout_ms);
+    free(text);
     return status;
 }
 
-static cJSON *http_json(const char *method, const char *path, const char *json_body, bool auth, int *out_status)
-{
-    mem_buf_t out = {0};
-    int status = http_request(method, path, json_body ? "application/json" : NULL,
-                              (const uint8_t *)json_body, json_body ? strlen(json_body) : 0, auth, &out);
-    if (out_status) *out_status = status;
-    cJSON *parsed = NULL;
-    if (out.buf && status >= 200 && status < 300) parsed = cJSON_Parse((const char *)out.buf);
-    free(out.buf);
-    return parsed;
-}
+static bool ok(int status) { return status >= 200 && status < 300; }
 
-static void json_str(cJSON *obj, const char *key, char *dst, size_t dst_len)
+static cJSON *parse(nod_conn_t *c) { return c->len ? cJSON_ParseWithLength((const char *)c->body, c->len) : NULL; }
+
+static void str(const cJSON *obj, const char *key, char *dst, size_t len)
 {
     const char *v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(obj, key));
-    if (v) strlcpy(dst, v, dst_len);
+    strlcpy(dst, v ? v : "", len);
 }
 
-// ---------------- Bridge calls ----------------
-esp_err_t nod_pair(const char *code)
+int nod_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg)
 {
-    char body[160];
-    snprintf(body, sizeof(body),
-             "{\"code\":\"%s\",\"name\":\"Nod Gadget\",\"model\":\"waveshare-esp32s3-amoled-1.75c\",\"firmware\":\"0.2.0\"}",
-             code);
-    int status = 0;
-    cJSON *res = http_json("POST", "/api/gadget/pair", body, false, &status);
-    if (!res) return ESP_FAIL;
-    json_str(res, "deviceToken", g_settings.device_token, sizeof(g_settings.device_token));
-    json_str(res, "deviceId", g_settings.device_id, sizeof(g_settings.device_id));
+    for (int attempt = 0; attempt < 2; attempt++) {
+        bool reused = c->client != NULL;
+        if (!prepare(c, HTTP_METHOD_GET, path, NULL, NULL, 0, NULL, 30000)) return -1;
+        if (esp_http_client_open(c->client, 0) != ESP_OK) {
+            drop(c);
+            if (reused) continue;
+            return -1;
+        }
+        int64_t total = esp_http_client_fetch_headers(c->client);
+        int status = esp_http_client_get_status_code(c->client);
+        if (total < 0 || status <= 0) {
+            drop(c);
+            if (reused) continue;
+            return -1;
+        }
+        if (status == 200) {
+            static uint8_t chunk[4096]; // only the voice task streams
+            size_t got = 0;
+            int n;
+            bool stopped = false;
+            while ((n = esp_http_client_read(c->client, (char *)chunk, sizeof(chunk))) > 0) {
+                got += n;
+                c->len = 0;
+                if (!on_data(chunk, n, total > 0 ? (size_t)total : 0, arg)) {
+                    stopped = true;
+                    break;
+                }
+            }
+            if (!stopped && (n < 0 || (total > 0 && got < (size_t)total))) status = -1;
+        }
+        drop(c); // simplest way to be sure no unread bytes remain
+        return status;
+    }
+    return -1;
+}
+
+// ---------------- Calls ----------------
+int nod_pair(nod_conn_t *c, const char *code)
+{
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddStringToObject(j, "code", code);
+    cJSON_AddStringToObject(j, "model", "waveshare-esp32s3-amoled-1.75c");
+    cJSON_AddStringToObject(j, "firmware", NOD_FIRMWARE_VERSION);
+    int status = post_json(c, "/api/gadget/pair", j, 20000);
+    if (!ok(status)) return status;
+    cJSON *res = parse(c);
+    char token[80], id[48];
+    str(res, "deviceToken", token, sizeof(token));
+    str(res, "deviceId", id, sizeof(id));
     cJSON_Delete(res);
-    if (!g_settings.device_token[0]) return ESP_FAIL;
+    if (!token[0]) return -1;
+    strlcpy(g_settings.device_token, token, sizeof(g_settings.device_token));
+    strlcpy(g_settings.device_id, id, sizeof(g_settings.device_id));
     g_settings.paired = true;
-    return nod_settings_save();
-}
-
-esp_err_t nod_voice_send(const uint8_t *wav, size_t wav_len, nod_voice_result_t *out)
-{
-    memset(out, 0, sizeof(*out));
-    mem_buf_t resp = {0};
-    int status = http_request("POST", "/api/gadget/voice", "audio/wav", wav, wav_len, true, &resp);
-    if (status < 200 || status >= 300 || !resp.buf) {
-        free(resp.buf);
-        return ESP_FAIL;
-    }
-    cJSON *res = cJSON_Parse((const char *)resp.buf);
-    free(resp.buf);
-    if (!res) return ESP_FAIL;
-    json_str(res, "taskId", out->task_id, sizeof(out->task_id));
-    const char *reply = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(res, "replyText"));
-    if (reply) out->reply_text = strdup(reply);
-    json_str(res, "audioUrl", out->audio_url, sizeof(out->audio_url));
-    cJSON *agent = cJSON_GetObjectItemCaseSensitive(res, "agent");
-    if (agent) {
-        json_str(agent, "id", out->agent_id, sizeof(out->agent_id));
-        json_str(agent, "name", out->agent_name, sizeof(out->agent_name));
-    }
-    cJSON_Delete(res);
-    return ESP_OK;
-}
-
-void nod_voice_result_free(nod_voice_result_t *r)
-{
-    free(r->reply_text);
-    r->reply_text = NULL;
-}
-
-esp_err_t nod_download(const char *url, uint8_t **out, size_t *out_len)
-{
-    mem_buf_t buf = {0};
-    int status = http_request("GET", url, NULL, NULL, 0, true, &buf);
-    if (status < 200 || status >= 300 || !buf.buf) {
-        free(buf.buf);
-        return ESP_FAIL;
-    }
-    *out = buf.buf;
-    *out_len = buf.len;
-    return ESP_OK;
-}
-
-esp_err_t nod_set_agent(const char *agent_id)
-{
-    strlcpy(g_settings.selected_agent, agent_id, sizeof(g_settings.selected_agent));
     nod_settings_save();
-    char body[96];
-    snprintf(body, sizeof(body), "{\"agentId\":\"%s\"}", agent_id);
-    int status = 0;
-    cJSON *res = http_json("POST", "/api/gadget/agent", body, true, &status);
-    if (res) cJSON_Delete(res);
-    return (status >= 200 && status < 300) ? ESP_OK : ESP_FAIL;
+    return status;
 }
 
-esp_err_t nod_heartbeat(void)
+int nod_heartbeat(nod_conn_t *c, int battery)
 {
-    extern int board_battery_percent(void);
-    extern int nod_wifi_rssi(void);
-    int battery = board_battery_percent();
-    char body[128];
-    snprintf(body, sizeof(body), "{\"battery\":%d,\"rssi\":%d,\"firmware\":\"0.2.0\"}", battery, nod_wifi_rssi());
-    int status = 0;
-    cJSON *res = http_json("POST", "/api/gadget/heartbeat", body, true, &status);
-    if (res) cJSON_Delete(res);
-    return (status >= 200 && status < 300) ? ESP_OK : ESP_FAIL;
+    cJSON *j = cJSON_CreateObject();
+    if (battery >= 0) cJSON_AddNumberToObject(j, "battery", battery);
+    cJSON_AddNumberToObject(j, "rssi", net_rssi());
+    cJSON_AddStringToObject(j, "firmware", NOD_FIRMWARE_VERSION);
+    return post_json(c, "/api/gadget/heartbeat", j, 15000);
 }
 
-esp_err_t nod_poll(nod_poll_result_t *out)
+int nod_poll(nod_conn_t *c, nod_poll_t *out)
 {
+    int status = request(c, HTTP_METHOD_GET, "/api/gadget/poll", NULL, NULL, 0, NULL, 15000);
+    if (!ok(status)) return status;
+    cJSON *res = parse(c);
+    if (!res) return -1;
     memset(out, 0, sizeof(*out));
-    int status = 0;
-    cJSON *res = http_json("GET", "/api/gadget/poll", NULL, true, &status);
-    if (!res) return ESP_FAIL;
-
-    json_str(res, "selectedAgentId", out->selected_agent, sizeof(out->selected_agent));
-
-    cJSON *commands = cJSON_GetObjectItemCaseSensitive(res, "commands");
-    cJSON *cmd = NULL;
-    cJSON_ArrayForEach(cmd, commands)
+    str(res, "selectedAgentId", out->selected_agent, sizeof(out->selected_agent));
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "commands"))
     {
-        const char *type = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cmd, "type"));
-        if (type && strcmp(type, "find_me") == 0) {
-            out->find_me = true;
-            json_str(cmd, "id", out->find_me_id, sizeof(out->find_me_id));
-        }
-        if (type && strcmp(type, "screenshot") == 0) {
-            out->screenshot = true;
-            json_str(cmd, "id", out->screenshot_id, sizeof(out->screenshot_id));
-        }
+        const char *type = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(it, "type"));
+        if (type && !strcmp(type, "find_me")) str(it, "id", out->find_me_id, sizeof(out->find_me_id));
+        if (type && !strcmp(type, "screenshot")) str(it, "id", out->screenshot_id, sizeof(out->screenshot_id));
     }
-
-    cJSON *approvals = cJSON_GetObjectItemCaseSensitive(res, "approvals");
-    cJSON *ap = NULL;
-    cJSON_ArrayForEach(ap, approvals)
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "agents"))
     {
-        if (out->approval_count >= NOD_MAX_APPROVALS) break;
-        nod_approval_info_t *dst = &out->approvals[out->approval_count++];
-        json_str(ap, "id", dst->id, sizeof(dst->id));
-        json_str(ap, "title", dst->title, sizeof(dst->title));
-        json_str(ap, "action", dst->action, sizeof(dst->action));
-        json_str(ap, "detail", dst->detail, sizeof(dst->detail));
+        if (out->agent_count == NOD_MAX_AGENTS) break;
+        nod_agent_t *a = &out->agents[out->agent_count++];
+        str(it, "id", a->id, sizeof(a->id));
+        str(it, "name", a->name, sizeof(a->name));
+        str(it, "job", a->job, sizeof(a->job));
+        str(it, "avatarFile", a->avatar, sizeof(a->avatar));
     }
-
-    cJSON *tasks = cJSON_GetObjectItemCaseSensitive(res, "tasks");
-    cJSON *tk = NULL;
-    cJSON_ArrayForEach(tk, tasks)
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "approvals"))
     {
-        if (out->task_count >= NOD_MAX_TASKS) break;
-        nod_task_info_t *dst = &out->tasks[out->task_count++];
-        json_str(tk, "id", dst->id, sizeof(dst->id));
-        json_str(tk, "title", dst->title, sizeof(dst->title));
-        json_str(tk, "agentName", dst->agent_name, sizeof(dst->agent_name));
-        json_str(tk, "status", dst->status, sizeof(dst->status));
+        if (out->approval_count == NOD_MAX_APPROVALS) break;
+        nod_approval_t *a = &out->approvals[out->approval_count++];
+        str(it, "id", a->id, sizeof(a->id));
+        str(it, "title", a->title, sizeof(a->title));
+        str(it, "detail", a->detail, sizeof(a->detail));
     }
-
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "tasks"))
+    {
+        if (out->task_count == NOD_MAX_TASKS) break;
+        nod_task_t *t = &out->tasks[out->task_count++];
+        str(it, "title", t->title, sizeof(t->title));
+        str(it, "agentName", t->agent, sizeof(t->agent));
+        str(it, "status", t->status, sizeof(t->status));
+    }
+    const cJSON *clock = cJSON_GetObjectItemCaseSensitive(res, "clock");
+    const cJSON *epoch = cJSON_GetObjectItemCaseSensitive(clock, "epoch");
+    const cJSON *offset = cJSON_GetObjectItemCaseSensitive(clock, "utcOffsetMinutes");
+    if (cJSON_IsNumber(epoch)) out->epoch = (int64_t)epoch->valuedouble;
+    if (cJSON_IsNumber(offset)) out->utc_offset_min = offset->valueint;
     cJSON_Delete(res);
-    return ESP_OK;
+    return status;
 }
 
-esp_err_t nod_approval_decide(const char *approval_id, bool approved)
+int nod_set_agent(nod_conn_t *c, const char *id)
+{
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddStringToObject(j, "agentId", id);
+    return post_json(c, "/api/gadget/agent", j, 15000);
+}
+
+int nod_approval_decide(nod_conn_t *c, const char *id, bool approved)
 {
     char path[128];
-    snprintf(path, sizeof(path), "/api/gadget/approvals/%s/decision", approval_id);
-    char body[48];
-    snprintf(body, sizeof(body), "{\"approved\":%s}", approved ? "true" : "false");
-    int status = 0;
-    cJSON *res = http_json("POST", path, body, true, &status);
-    if (res) cJSON_Delete(res);
-    return (status >= 200 && status < 300) ? ESP_OK : ESP_FAIL;
+    snprintf(path, sizeof(path), "/api/gadget/approvals/%s/decision", id);
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddBoolToObject(j, "approved", approved);
+    return post_json(c, path, j, 20000);
 }
 
-esp_err_t nod_screenshot_upload(const uint8_t *bmp, size_t len)
-{
-    mem_buf_t resp = {0};
-    int status = http_request("POST", "/api/gadget/screenshot", "image/bmp", bmp, len, true, &resp);
-    free(resp.buf);
-    return (status >= 200 && status < 300) ? ESP_OK : ESP_FAIL;
-}
-
-esp_err_t nod_command_ack(const char *command_id)
+int nod_command_ack(nod_conn_t *c, const char *id)
 {
     char path[128];
-    snprintf(path, sizeof(path), "/api/gadget/commands/%s/ack", command_id);
-    int status = 0;
-    cJSON *res = http_json("POST", path, "{}", true, &status);
-    if (res) cJSON_Delete(res);
-    return (status >= 200 && status < 300) ? ESP_OK : ESP_FAIL;
+    snprintf(path, sizeof(path), "/api/gadget/commands/%s/ack", id);
+    return post_json(c, path, cJSON_CreateObject(), 15000);
+}
+
+int nod_screenshot_upload(nod_conn_t *c, const uint8_t *bmp, size_t len)
+{
+    return request(c, HTTP_METHOD_POST, "/api/gadget/screenshot", "image/bmp", bmp, len, NULL, 60000);
+}
+
+int nod_voice_send(nod_conn_t *c, const char *type, const uint8_t *data, size_t len, const char *request_id,
+                   char *turn_id, size_t turn_id_len, char *message, size_t message_len)
+{
+    turn_id[0] = message[0] = 0;
+    int status = request(c, HTTP_METHOD_POST, "/api/gadget/voice?async=1", type, data, len, request_id, 90000);
+    if (status < 0) return status;
+    cJSON *res = parse(c);
+    str(res, ok(status) ? "transcript" : "error", message, message_len);
+    str(res, "turnId", turn_id, turn_id_len);
+    cJSON_Delete(res);
+    return ok(status) && !turn_id[0] ? -1 : status;
+}
+
+int nod_turn_get(nod_conn_t *c, const char *turn_id, nod_turn_t *out)
+{
+    char path[128];
+    snprintf(path, sizeof(path), "/api/gadget/turns/%s", turn_id);
+    int status = request(c, HTTP_METHOD_GET, path, NULL, NULL, 0, NULL, 15000);
+    if (!ok(status)) return status;
+    cJSON *res = parse(c);
+    if (!res) return -1;
+    memset(out, 0, sizeof(*out));
+    char state[24];
+    str(res, "state", state, sizeof(state));
+    out->state = !strcmp(state, "done")             ? TURN_DONE
+                 : !strcmp(state, "failed")         ? TURN_FAILED
+                 : !strcmp(state, "cancelled")      ? TURN_CANCELLED
+                 : !strcmp(state, "needs_approval") ? TURN_NEEDS_APPROVAL
+                                                    : TURN_RUNNING;
+    str(res, "replyText", out->reply, sizeof(out->reply));
+    str(res, "audioUrl", out->audio_path, sizeof(out->audio_path));
+    if (out->audio_path[0] != '/') out->audio_path[0] = 0;
+    const cJSON *agent = cJSON_GetObjectItemCaseSensitive(res, "agent");
+    str(agent, "id", out->agent_id, sizeof(out->agent_id));
+    str(agent, "name", out->agent_name, sizeof(out->agent_name));
+    cJSON_Delete(res);
+    return status;
 }

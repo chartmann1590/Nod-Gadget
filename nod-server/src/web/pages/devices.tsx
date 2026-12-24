@@ -38,6 +38,18 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+const releases = 'https://github.com/chartmann1590/Nod-Gadget/releases/latest';
+// iPads call themselves Macs, but Macs have no touch screen.
+const isApple =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+interface PhoneApp {
+  version: string | null;
+  android: boolean;
+  ios: boolean;
+}
+
 function lastSeen(iso: string) {
   const then = new Date(iso).getTime();
   const minutes = Math.max(0, Math.round((Date.now() - then) / 60_000));
@@ -53,7 +65,10 @@ export function Devices() {
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [code, setCode] = useState<string | null>(null);
   const [codeExpires, setCodeExpires] = useState<string | null>(null);
+  const [address, setAddress] = useState(window.location.origin);
+  const [copied, setCopied] = useState(false);
   const [issuing, setIssuing] = useState(false);
+  const [phoneApp, setPhoneApp] = useState<PhoneApp | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pinged, setPinged] = useState<string | null>(null);
   const knownDevices = useRef<number | null>(null);
@@ -61,7 +76,7 @@ export function Devices() {
   const load = useCallback(async () => {
     try {
       const [d, a] = await Promise.all([
-        api<{ devices: GadgetDevice[] }>('/api/gadget/devices'),
+        api<{ devices: GadgetDevice[]; phoneApp: PhoneApp }>('/api/gadget/devices'),
         api<{ agents: AgentInfo[] }>('/api/gadget/agents'),
       ]);
       // A new device appearing while a code is on screen means pairing
@@ -72,6 +87,7 @@ export function Devices() {
       }
       knownDevices.current = d.devices.length;
       setDevices(d.devices);
+      setPhoneApp(d.phoneApp);
       setAgents(a.agents);
       setError(null);
     } catch {
@@ -88,11 +104,16 @@ export function Devices() {
   const addDevice = async () => {
     setIssuing(true);
     try {
-      const out = await api<{ code: string; expiresAt: string }>('/api/gadget/pairing-codes', {
-        method: 'POST',
-        body: JSON.stringify({ deviceName: 'Nod Gadget' }),
-      });
+      const out = await api<{ code: string; expiresAt: string; address: string | null }>(
+        '/api/gadget/pairing-codes',
+        {
+          method: 'POST',
+          body: JSON.stringify({ deviceName: 'Nod Gadget' }),
+        },
+      );
       setCode(out.code);
+      setAddress(out.address ?? window.location.origin);
+      setCopied(false);
       setCodeExpires(out.expiresAt);
       setError(null);
     } catch {
@@ -112,8 +133,18 @@ export function Devices() {
     }
   };
 
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+    } catch {
+      setError('Could not copy. Press and hold the address to select it.');
+    }
+  };
+
   const removeDevice = async (device: GadgetDevice) => {
-    if (!window.confirm(`Remove ${device.name}? It stops working until it is paired again.`)) return;
+    if (!window.confirm(`Remove ${device.name}? It stops working until it is paired again.`))
+      return;
     try {
       await api(`/api/gadget/devices/${device.id}`, { method: 'DELETE' });
       void load();
@@ -121,6 +152,13 @@ export function Devices() {
       setError('Could not remove that gadget. Try again in a moment.');
     }
   };
+
+  const android = {
+    label: 'Download for Android',
+    file: 'nod-gadget.apk',
+    here: phoneApp?.android,
+  };
+  const ios = { label: 'Download for iPhone', file: 'nod-gadget.ipa', here: phoneApp?.ios };
 
   const agentName = (id: string) =>
     id === 'auto' ? 'Auto — Nod decides' : (agents.find((a) => a.id === id)?.name ?? 'Nod');
@@ -152,10 +190,30 @@ export function Devices() {
               {code}
             </p>
             <ol className="devices-steps">
-              <li>Turn the gadget on — the pairing screen opens on its own.</li>
-              <li>Type the six digits, then tap Pair.</li>
-              <li>It joins the list below as soon as it connects.</li>
+              <li>
+                <div>
+                  Turn the gadget on and scan the code on its screen with your phone. Set up before?
+                  Choose Settings, then Wi-Fi and server.
+                </div>
+              </li>
+              <li>
+                <div>
+                  On the page that opens, pick your Wi-Fi and enter this address:
+                  <span className="devices-address">
+                    <code>{address}</code>
+                    <Button variant="outline" size="sm" onClick={() => void copyAddress()}>
+                      {copied ? 'Copied' : 'Copy'}
+                    </Button>
+                  </span>
+                </div>
+              </li>
+              <li>
+                <div>Enter the six digits above. The gadget then joins the list below.</div>
+              </li>
             </ol>
+            <p className="devices-code-note">
+              Using this phone for the setup? Copy the address and remember the code first.
+            </p>
             <p className="devices-code-note">
               The code works once and expires{' '}
               {codeExpires
@@ -192,9 +250,7 @@ export function Devices() {
                 <div className="devices-card-main">
                   <p className="devices-card-name">
                     {device.name}
-                    <span
-                      className={`devices-status${device.online ? ' is-online' : ''}`}
-                    >
+                    <span className={`devices-status${device.online ? ' is-online' : ''}`}>
                       <span className="devices-dot" aria-hidden="true" />
                       {device.online ? 'Online' : 'Offline'}
                     </span>
@@ -225,6 +281,62 @@ export function Devices() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="devices-group" aria-labelledby="devices-app">
+        <h2 id="devices-app">Phone app</h2>
+        <div className="devices-app">
+          <p>
+            Optional. Over Bluetooth it shows and changes the gadget&rsquo;s settings, updates its
+            firmware, and shares your phone&rsquo;s internet when there is no Wi-Fi.
+          </p>
+          <div className="devices-app-links">
+            {(isApple ? [ios, android] : [android, ios]).map(({ label, file, here }) => (
+              <a
+                key={file}
+                className="devices-app-link"
+                href={here ? `/api/gadget/app/${file}` : `${releases}/download/${file}`}
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+        </div>
+        {phoneApp?.version && <p className="devices-note">Version {phoneApp.version}</p>}
+        <details className="devices-app-help" open={isApple}>
+          <summary>How to install it on an iPhone</summary>
+          <ol>
+            <li>
+              Apple only lets you add apps from outside its store with your own Apple ID. On a
+              computer, install <a href="https://sideloadly.io">Sideloadly</a> and open this page
+              there to download the iPhone app.
+            </li>
+            <li>Connect the iPhone with a cable and choose Trust on it.</li>
+            <li>Drop the file into Sideloadly, enter your Apple ID and choose Start.</li>
+            <li>
+              On the iPhone, open Settings, General, VPN &amp; Device Management, choose your Apple
+              ID, then Trust.
+            </li>
+            <li>
+              Open Settings, Privacy &amp; Security, and turn on Developer Mode. The iPhone
+              restarts.
+            </li>
+          </ol>
+          <p>
+            With a free Apple ID the app stops after 7 days. Sideloadly can renew it by itself while
+            the computer is on. To update, do step 3 again with the new file.
+          </p>
+        </details>
+        <details className="devices-app-help" open={!isApple}>
+          <summary>How to install it on Android</summary>
+          <p>
+            Download it on your phone and open the file. Android asks once if your browser may
+            install apps. Later versions install from inside the app.
+          </p>
+        </details>
+        <p className="devices-note">
+          Then choose Settings, Phone app on the gadget, and Find my gadget in the app.
+        </p>
       </section>
 
       <section className="devices-group" aria-labelledby="devices-agents">

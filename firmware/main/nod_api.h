@@ -3,108 +3,97 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#include "lvgl.h"
+#include "esp_http_client.h"
 
-// Agent table — mirrors bridge/src/agents.js. Ids are the real bots-table
-// UUIDs from the live Nod instance; "nod" is main Nod, "auto" is the
-// selector's let-Nod-decide entry.
-typedef struct {
-    const char *id;
-    const char *name;
-    const char *job;
-    const lv_image_dsc_t *avatar;
-} nod_agent_t;
-
-// Generated avatar images (tools/make_avatars.py -> assets/*.c)
-extern const lv_image_dsc_t avatar_nod;
-extern const lv_image_dsc_t avatar_pc_operator;
-extern const lv_image_dsc_t avatar_homelab;
-extern const lv_image_dsc_t avatar_church;
-extern const lv_image_dsc_t avatar_calls;
-extern const lv_image_dsc_t avatar_content;
-
-extern const nod_agent_t NOD_AGENTS[];
-#define NOD_AGENT_COUNT 6
+#define NOD_FIRMWARE_VERSION "1.1.0"
 #define NOD_AUTO_ID "auto"
-
-const nod_agent_t *nod_agent_by_id(const char *id);
+#define NOD_MAX_AGENTS 12
+#define NOD_MAX_TASKS 12
+#define NOD_MAX_APPROVALS 4
 
 // Settings persisted in NVS (namespace "nodgadget").
 typedef struct {
-    char bridge_url[128];
+    char server_url[128];
     char device_token[80];
     char device_id[48];
-    char selected_agent[48]; // agent id, or "auto"
+    char selected_agent[48]; // bot id, "nod", or "auto"
     bool paired;
+    int32_t volume;     // 0..100
+    int32_t brightness; // 10..100
+    int32_t sleep_s;    // screen off after this long untouched
 } nod_settings_t;
-
 extern nod_settings_t g_settings;
+extern volatile bool g_online;  // the last poll reached Nod
+extern volatile bool g_ringing; // Find Me is on
 
 esp_err_t nod_settings_load(void);
 esp_err_t nod_settings_save(void);
+void nod_forget_pairing(void);
 
-// Wi-Fi (credentials from Kconfig for this bring-up build).
-esp_err_t nod_wifi_start(void);
-bool nod_wifi_connected(void);
-int nod_wifi_rssi(void);
-
-// ---- Bridge calls (all require Wi-Fi; pair requires no token) ----
+// A kept-open connection. Each task owns one; never share between tasks.
 typedef struct {
-    char task_id[48];
-    char agent_id[48];
-    char agent_name[32];
-    char *reply_text; // heap, free with nod_voice_result_free()
-    char audio_url[256];
-} nod_voice_result_t;
-
-// Redeem a 6-digit pairing code shown in the Nod Devices screen.
-esp_err_t nod_pair(const char *code);
-
-// Send one voice turn: WAV bytes (or text when wav==NULL in test builds).
-// The bridge honours g_settings.selected_agent unless it is "auto".
-esp_err_t nod_voice_send(const uint8_t *wav, size_t wav_len, nod_voice_result_t *out);
-void nod_voice_result_free(nod_voice_result_t *r);
-
-// Download a (possibly relative) audio URL returned by the bridge.
-esp_err_t nod_download(const char *url, uint8_t **out, size_t *out_len);
-
-// Tell the bridge which agent the selector picked ("auto" clears it).
-esp_err_t nod_set_agent(const char *agent_id);
-
-// Heartbeat with battery/RSSI.
-esp_err_t nod_heartbeat(void);
-
-// ---- Poll results ----
-#define NOD_MAX_TASKS 12
-#define NOD_MAX_APPROVALS 4
-typedef struct {
-    char id[48];
-    char title[96];
-    char agent_name[32];
-    char status[16];
-} nod_task_info_t;
+    esp_http_client_handle_t client;
+    uint8_t *body; // last response, NUL-terminated, in PSRAM
+    size_t len, cap;
+    bool overflow;
+    bool phone;     // goes through the phone app
+    char host[128]; // for the certificate check
+} nod_conn_t;
 
 typedef struct {
-    char id[48];
-    char title[128];
-    char action[96];
-    char detail[256];
-} nod_approval_info_t;
+    char id[48], name[32], job[64], avatar[40];
+} nod_agent_t;
+typedef struct {
+    char id[48], title[96], detail[232];
+} nod_approval_t;
+typedef struct {
+    char title[96], agent[32], status[16];
+} nod_task_t;
 
 typedef struct {
-    bool find_me;             // a find-me command is waiting
-    char find_me_id[48];
-    bool screenshot;          // a screenshot command is waiting
-    char screenshot_id[48];
-    nod_approval_info_t approvals[NOD_MAX_APPROVALS];
+    char selected_agent[48];
+    char find_me_id[48];    // empty when none
+    char screenshot_id[48]; // empty when none
+    nod_agent_t agents[NOD_MAX_AGENTS];
+    int agent_count;
+    nod_approval_t approvals[NOD_MAX_APPROVALS];
     int approval_count;
-    nod_task_info_t tasks[NOD_MAX_TASKS];
+    nod_task_t tasks[NOD_MAX_TASKS];
     int task_count;
-    char selected_agent[48];  // server's view of the selector (may be changed from the web UI)
-} nod_poll_result_t;
+    int64_t epoch; // 0 when the server did not send a clock
+    int utc_offset_min;
+} nod_poll_t;
 
-esp_err_t nod_poll(nod_poll_result_t *out);
-esp_err_t nod_approval_decide(const char *approval_id, bool approved);
-esp_err_t nod_command_ack(const char *command_id);
-// Upload a screen capture (24-bit BMP bytes) to Nod.
-esp_err_t nod_screenshot_upload(const uint8_t *bmp, size_t len);
+typedef enum { TURN_RUNNING, TURN_NEEDS_APPROVAL, TURN_DONE, TURN_FAILED, TURN_CANCELLED } nod_turn_state_t;
+typedef struct {
+    nod_turn_state_t state;
+    char agent_id[48], agent_name[32];
+    char reply[4100];
+    char audio_path[128]; // empty when there is nothing to play
+} nod_turn_t;
+
+// Wi-Fi, or the phone app's internet when there is no Wi-Fi.
+bool nod_reachable(void);
+bool nod_via_phone(void); // the next request goes through the phone
+bool nod_phone_works(void); // near, shares its internet, and that got us to Nod
+
+// "host" or "host:port" of the server, for a Host header or to connect to.
+bool nod_server_address(char *out, size_t len, bool with_port);
+
+// All calls return the HTTP status, or -1 when the server was not reached.
+int nod_pair(nod_conn_t *c, const char *code);
+int nod_heartbeat(nod_conn_t *c, int battery);
+int nod_poll(nod_conn_t *c, nod_poll_t *out);
+int nod_set_agent(nod_conn_t *c, const char *id);
+int nod_approval_decide(nod_conn_t *c, const char *id, bool approved);
+int nod_command_ack(nod_conn_t *c, const char *id);
+int nod_screenshot_upload(nod_conn_t *c, const uint8_t *bmp, size_t len);
+// Start a turn from a recording (AUDIO_TYPE) or text ("application/json").
+// request_id makes a retry safe: the server returns the first turn.
+int nod_voice_send(nod_conn_t *c, const char *type, const uint8_t *data, size_t len, const char *request_id,
+                   char *turn_id, size_t turn_id_len, char *message, size_t message_len);
+int nod_turn_get(nod_conn_t *c, const char *turn_id, nod_turn_t *out);
+
+// Stream a GET body. on_data returns false to stop early.
+typedef bool (*nod_data_cb_t)(const uint8_t *data, size_t len, size_t total, void *arg);
+int nod_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg);

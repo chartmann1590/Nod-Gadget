@@ -1,6 +1,5 @@
 #include "board.h"
 
-#include <math.h>
 #include <string.h>
 
 #include "driver/gpio.h"
@@ -83,15 +82,19 @@ esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
         .x_max = BOARD_LCD_HRES,
         .y_max = BOARD_LCD_VRES,
         .rst_gpio_num = BOARD_TOUCH_RST,
-        .int_gpio_num = BOARD_TOUCH_INT,
+        // No INT pin on purpose: with one set, esp_lvgl_port only reads touch
+        // on an interrupt. The CST9217 driver is meant to be polled.
+        .int_gpio_num = GPIO_NUM_NC,
         .levels = {
             .reset = 0,
             .interrupt = 0,
         },
         .flags = {
+            // The touch panel is mounted rotated 180 degrees from the display
+            // (Waveshare's BSP for this board mirrors both axes too).
             .swap_xy = 0,
-            .mirror_x = 0,
-            .mirror_y = 0,
+            .mirror_x = 1,
+            .mirror_y = 1,
         },
     };
     esp_lcd_touch_handle_t touch = NULL;
@@ -104,86 +107,120 @@ esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
     return ESP_OK;
 }
 
-// ---- AXP2101 battery gauge (register 0xA4 = battery percentage) ----
+// ---- AXP2101 power chip: battery gauge and PWR key ----
+static bool axp_xfer(const uint8_t *tx, size_t tx_len, uint8_t *rx)
+{
+    static i2c_master_dev_handle_t dev;
+    if (!dev) {
+        i2c_device_config_t cfg = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address = BOARD_AXP2101_ADDR,
+            .scl_speed_hz = 400000,
+        };
+        if (!s_i2c_bus || i2c_master_bus_add_device(s_i2c_bus, &cfg, &dev) != ESP_OK) return false;
+    }
+    return (rx ? i2c_master_transmit_receive(dev, tx, tx_len, rx, 1, 100)
+               : i2c_master_transmit(dev, tx, tx_len, 100)) == ESP_OK;
+}
+
 int board_battery_percent(void)
 {
-    if (!s_i2c_bus) return -1;
-    i2c_device_config_t dev_cfg = {
-        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = BOARD_AXP2101_ADDR,
-        .scl_speed_hz = 400000,
-    };
-    i2c_master_dev_handle_t dev = NULL;
-    if (i2c_master_bus_add_device(s_i2c_bus, &dev_cfg, &dev) != ESP_OK) return -1;
-    uint8_t reg = 0xA4, value = 0;
-    esp_err_t err = i2c_master_transmit_receive(dev, &reg, 1, &value, 1, 100);
-    i2c_master_bus_rm_device(dev);
-    if (err != ESP_OK || value > 100) return -1;
-    return value;
+    uint8_t value;
+    return axp_xfer((uint8_t[]){0xA4}, 1, &value) && value <= 100 ? value : -1;
 }
 
-// ---- QMI8658 accelerometer (accel output starts at reg 0x35, little-endian) ----
-// The chip powers up with its sensors DISABLED (CTRL7 = 0) and address
-// auto-increment off, so it must be configured before the first read:
-// CTRL1 (0x02) = 0x60 auto-increment on, CTRL2 (0x03) = 0x15 selects
-// +/-4 g full scale (8192 LSB/g, matching the scale below) at ODR code 5,
-// CTRL7 (0x08) = 0x01 enables the accelerometer only. Values per the
-// QMI8658 datasheet register map; same sequence as known-good drivers.
-static esp_err_t qmi8658_init(i2c_master_dev_handle_t dev)
+static void axp_set_field(uint8_t reg, uint8_t mask, uint8_t value)
 {
-    static const uint8_t cfg[][2] = {
-        {0x08, 0x00}, // CTRL7: sensors off while configuring
-        {0x02, 0x60}, // CTRL1: address auto-increment on
-        {0x03, 0x15}, // CTRL2: accel +/-4 g, ODR code 5
-        {0x08, 0x01}, // CTRL7: accelerometer on
-    };
-    for (size_t i = 0; i < sizeof(cfg) / sizeof(cfg[0]); i++) {
-        esp_err_t err = i2c_master_transmit(dev, cfg[i], 2, 100);
-        if (err != ESP_OK) return err;
-    }
-    return ESP_OK;
+    uint8_t v;
+    if (axp_xfer(&reg, 1, &v)) axp_xfer((uint8_t[]){reg, (v & ~mask) | value}, 2, NULL);
 }
 
-esp_err_t board_imu_accel(float *x, float *y, float *z)
+static void axp_set_bit(uint8_t reg, uint8_t bit, bool on)
 {
-    if (!s_i2c_bus) return ESP_FAIL;
-    i2c_device_config_t dev_cfg = {
-        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = BOARD_QMI8658_ADDR,
-        .scl_speed_hz = 400000,
-    };
-    i2c_master_dev_handle_t dev = NULL;
-    ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(s_i2c_bus, &dev_cfg, &dev), TAG, "imu add");
-    static bool imu_ready;
-    if (!imu_ready) {
-        esp_err_t ierr = qmi8658_init(dev);
-        if (ierr != ESP_OK) {
-            i2c_master_bus_rm_device(dev);
-            return ierr;
-        }
-        imu_ready = true;
-    }
-    uint8_t reg = 0x35;
-    uint8_t raw[6] = {0};
-    esp_err_t err = i2c_master_transmit_receive(dev, &reg, 1, raw, sizeof(raw), 100);
-    i2c_master_bus_rm_device(dev);
-    if (err != ESP_OK) return err;
-    int16_t ax = (int16_t)(raw[1] << 8 | raw[0]);
-    int16_t ay = (int16_t)(raw[3] << 8 | raw[2]);
-    int16_t az = (int16_t)(raw[5] << 8 | raw[4]);
-    // Full scale +/-4 g = 8192 LSB/g (set in qmi8658_init above).
-    *x = ax / 8192.0f * 1000.0f;
-    *y = ay / 8192.0f * 1000.0f;
-    *z = az / 8192.0f * 1000.0f;
-    return ESP_OK;
+    uint8_t v;
+    if (axp_xfer(&reg, 1, &v)) axp_xfer((uint8_t[]){reg, on ? v | bit : v & ~bit}, 2, NULL);
 }
 
-bool board_ptt_pressed(void)
+int board_battery_mv(void)
+{
+    uint8_t high, low;
+    if (!axp_xfer((uint8_t[]){0x34}, 1, &high) || !axp_xfer((uint8_t[]){0x35}, 1, &low)) return 0;
+    return (high & 0x3F) << 8 | low;
+}
+
+void board_power_dump(void)
+{
+    static const uint8_t regs[] = {0x00, 0x01, 0x14, 0x15, 0x16, 0x18, 0x30, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B,
+                                   0x50, 0x61, 0x62, 0x63, 0x64, 0x48, 0x49, 0x4A, 0xA2, 0xA4};
+    axp_set_bit(0x30, 0x0C, true); // also measure USB (38, 39) and system (3A, 3B) voltage
+    vTaskDelay(pdMS_TO_TICKS(100));
+    for (int i = 0; i < sizeof(regs); i++) {
+        uint8_t v = 0;
+        bool ok = axp_xfer(&regs[i], 1, &v);
+        ESP_LOGI(TAG, "power chip %02X = %02X%s", regs[i], v, ok ? "" : " (no answer)");
+    }
+}
+
+bool board_usb_weak(void)
+{
+    uint8_t usb, limited;
+    return axp_xfer((uint8_t[]){0x00}, 1, &usb) && usb & 0x20 && axp_xfer((uint8_t[]){0x01}, 1, &limited) && limited & 0x08;
+}
+
+bool board_charging(void)
+{
+    uint8_t status;
+    return axp_xfer((uint8_t[]){0x01}, 1, &status) && ((status >> 5) & 3) == 1;
+}
+
+// The top button goes to this chip, which latches presses and releases in
+// register 0x49. Left alone it also cuts the power on a long hold.
+#define TOP_PRESS 0x02
+#define TOP_RELEASE 0x01
+
+
+void board_top_init(void)
+{
+    axp_set_bit(0x41, TOP_PRESS, true);
+    axp_set_bit(0x41, TOP_RELEASE, true);
+    axp_xfer((uint8_t[]){0x49, TOP_PRESS | TOP_RELEASE}, 2, NULL); // forget the press that turned us on
+    // The top button only wakes and talks. Without this a long message would
+    // switch the gadget off; the bottom button is the way to do that.
+    axp_set_bit(0x22, 0x02, false); // off after a few seconds
+    axp_set_bit(0x10, 0x04, false); // off after 16 s
+
+    // Charging as in Waveshare's example for this board. The chip starts at
+    // 200 mA and stops at 4.1 V, which never fills the battery.
+    axp_set_field(0x62, 0x1F, 0x0A); // 400 mA
+    axp_set_field(0x64, 0x07, 0x03); // 4.2 V
+}
+
+bool board_top_pressed(void)
+{
+    static bool down, tap;
+    uint8_t v;
+    if (tap) return tap = down = false;
+    if (!axp_xfer((uint8_t[]){0x49}, 1, &v) || !(v &= TOP_PRESS | TOP_RELEASE)) return down;
+    axp_xfer((uint8_t[]){0x49, v}, 2, NULL); // write 1 to clear
+    if (v == (TOP_PRESS | TOP_RELEASE)) { // both since the last look: a quick tap
+        tap = !down;
+        return down = true;
+    }
+    return down = v == TOP_PRESS;
+}
+
+void board_power_off(void)
+{
+    uint8_t v;
+    if (axp_xfer((uint8_t[]){0x10}, 1, &v)) axp_xfer((uint8_t[]){0x10, v | 0x01}, 2, NULL);
+}
+
+bool board_bottom_pressed(void)
 {
     static bool configured;
     if (!configured) {
         gpio_config_t cfg = {
-            .pin_bit_mask = 1ULL << BOARD_PTT_GPIO,
+            .pin_bit_mask = 1ULL << BOARD_BOTTOM_GPIO,
             .mode = GPIO_MODE_INPUT,
             .pull_up_en = GPIO_PULLUP_ENABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -192,5 +229,5 @@ bool board_ptt_pressed(void)
         gpio_config(&cfg);
         configured = true;
     }
-    return gpio_get_level(BOARD_PTT_GPIO) == 0;
+    return gpio_get_level(BOARD_BOTTOM_GPIO) == 0;
 }

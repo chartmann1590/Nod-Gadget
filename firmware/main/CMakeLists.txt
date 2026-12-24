@@ -5,6 +5,8 @@ idf_component_register(
         "audio.c"
         "nod_api.c"
         "ui.c"
+        "net.c"
+        "ble.c"
         "assets/avatar_nod.c"
         "assets/avatar_pc_operator.c"
         "assets/avatar_homelab.c"
@@ -12,6 +14,7 @@ idf_component_register(
         "assets/avatar_calls.c"
         "assets/avatar_content.c"
     INCLUDE_DIRS "."
-    REQUIRES esp_wifi esp_http_client nvs_flash json esp_netif esp_event
-             driver esp_lcd esp_timer spiffs mbedtls
+    EMBED_TXTFILES "portal.html"
+    REQUIRES esp_wifi esp_http_client esp_http_server lwip nvs_flash json esp_netif esp_event
+             bt app_update esp_app_format driver esp_lcd esp_timer mbedtls
 )

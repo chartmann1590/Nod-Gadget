@@ -1,7 +1,0 @@
-# Nod Gadget builder settings (server address, Wi-Fi) used to live here
-# as Kconfig options. They now live in ONE plain header file that is
-# easier to find and edit:
-#
-#     main/nod_config.h
-#
-# Edit that file, then `idf.py build flash`. Nothing to set here.

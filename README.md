@@ -1,34 +1,82 @@
 # Nod Gadget
 
-Turns a Waveshare **ESP32-S3-Touch-AMOLED-1.75C** (round 466x466 AMOLED,
-dual mics, speaker, side button) into a voice remote for a self-hosted
-**Nod** server: hold-to-talk with spoken and captioned replies, an agent
-selector, approval cards, a task list, Find Me and a pocket lock.
+A pocket voice remote for your own [Nod](https://github.com/n8n-io/nod)
+server. Hold the top button, talk, let go. Nod's answer appears on the round
+screen and is read out loud.
 
-**Status:** work in progress. It runs on hardware and pairs, polls and
-reports in, but touch input is unreliable and the firmware is due a rewrite.
+It runs on the Waveshare **ESP32-S3-Touch-AMOLED-1.75C**. Other boards,
+including the 1.75 without the C, are wired differently and will not work.
 
-## Layout
+- Talk to Nod or to one of your bots, and see what you said and what it answers
+- Approve or deny what Nod asks permission for (it respects Nod's auto-approve)
+- See your tasks, and ring the gadget when it is lost
+- Pocket mode: the screen only wakes with the top button
+- Online over Wi-Fi, or over Bluetooth through a phone app
+- No account and no cloud of ours: the gadget talks to your server only
 
-- `firmware/`: ESP-IDF v5.5.7 project (C, LVGL 9)
-- `nod-server/`: the gadget module and Devices page added to a customized Nod
-  server. Reference copy, not a drop-in for stock Nod.
-- `bridge/`: standalone reference implementation of the protocol, with tests
-- `avatars/`, `tools/`: agent avatars and the script that generates them
+## Set it up
 
-## Build
+You need a self-hosted Nod server that runs from its source code, the gadget,
+and a USB data cable. **[The setup guide](docs/SETUP.md) explains every step.**
+In short:
 
-1. Copy `firmware/main/nod_secrets.example.h` to
-   `firmware/main/nod_secrets.h` and fill in your server URL, Wi-Fi and bot
-   ids. That file is gitignored. Built binaries contain these values, so
-   don't share them.
-2. With ESP-IDF v5.5.7 active, in `firmware/`: `idf.py set-target esp32s3`,
-   then `idf.py build`.
-3. Flash with `idf.py -p COMx flash monitor` (see `firmware/FLASHING.md`).
-4. In Nod, open Devices, choose Add device, and type the 6-digit code on the
-   gadget.
+### 1. Give Nod an address the gadget can reach
 
-The gadget can't run a VPN client, so your server must be reachable from its
-network. If you expose it publicly, forward only `/api/gadget/*`.
+Skip this if you already open Nod at an `https://` address from outside your
+home. Otherwise the guide shows two free ways to make one.
 
-Bridge tests: `cd bridge && npm test`.
+### 2. Add the gadget to your Nod server
+
+On the computer that runs Nod, with your own folder and address:
+
+```sh
+git clone https://github.com/chartmann1590/Nod-Gadget.git
+sh Nod-Gadget/nod-server/add-gadget.sh ~/nod https://nod.example.com
+```
+
+### 3. Install the firmware
+
+Open **[the installer page](https://chartmann1590.github.io/Nod-Gadget/)** in
+Chrome or Edge on a computer, plug the gadget in, and press Install.
+
+### 4. Connect it
+
+Scan the code on the gadget's screen with your phone. On the page that opens,
+pick your Wi-Fi, then enter your Nod address and the six-digit code from
+**Devices > Add device** in Nod. That's it.
+
+**Prefer to let an AI do it?** Give [this prompt](docs/AI-SETUP-PROMPT.md) to
+Claude Code or another agent that can run commands on your Nod computer.
+
+## Buttons
+
+| Button | Press | Hold |
+|---|---|---|
+| Top | Turn the screen on | Talk; let go to send |
+| Bottom | Turn the screen off | Power off, even when something hangs |
+
+You can also hold the picture on the screen to talk. Volume, brightness, Wi-Fi
+and everything else are in Settings on the gadget.
+
+## Phone app
+
+Optional. The app in [`app/`](app) (Android and iPhone, built with Flutter)
+connects over Bluetooth. It shows the gadget's battery and status, changes its
+settings, updates its firmware, and lends it the phone's internet, so that it
+works away from Wi-Fi without a hotspot. It can also save where
+the gadget was when your phone lost it. The gadget's connection to Nod is encrypted from end to end, so the
+app cannot read your messages. See
+[the guide](docs/SETUP.md#5-the-phone-app-optional).
+
+## For developers
+
+| Folder | What it is |
+|---|---|
+| `firmware/` | The gadget: ESP-IDF 5.5.7, C, LVGL 9. See [firmware/README.md](firmware/README.md) |
+| `app/` | The phone app: Flutter |
+| `nod-server/` | The add-on for Nod: a patch and its installer |
+| `web/` | The installer page |
+| `bridge/` | The original stand-alone test server for the protocol, kept as a reference |
+
+Pushing a tag such as `v1.0.0` builds the firmware and app, publishes them as a
+release, and updates the installer page.
