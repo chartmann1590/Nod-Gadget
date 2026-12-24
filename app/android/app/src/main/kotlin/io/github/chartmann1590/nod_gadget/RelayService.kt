@@ -30,6 +30,7 @@ class RelayService : Service() {
         val again = PendingIntent.getForegroundService(this, 1, Intent(this, RelayService::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "relay")
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(getColor(R.color.nod))
             .setContentTitle(app.statusTitle)
             .setContentText(app.statusText)
             .setContentIntent(open)

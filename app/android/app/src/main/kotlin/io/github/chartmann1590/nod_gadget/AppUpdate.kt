@@ -1,5 +1,8 @@
 package io.github.chartmann1590.nod_gadget
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,6 +19,26 @@ import java.io.File
  * with the same key as the installed app, and asks before it installs.
  */
 object AppUpdate {
+    /** Tells the owner about a new version. Unlike the status, it may make a sound. */
+    fun announce(context: Context, version: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(
+            2,
+            Notification.Builder(context, "updates")
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.nod))
+                .setContentTitle("App update ready")
+                .setContentText("Version $version is on your Nod server. Tap to install it.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
     /** False when Android first has to be told that this app may install apps. */
     fun install(context: Context, path: String): Boolean {
         if (!context.packageManager.canRequestPackageInstalls()) {

@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.2.0';
+const appVersion = '1.3.0';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
@@ -99,6 +99,18 @@ bool isNewer(String a, String b) {
   return false;
 }
 
+/// The version in the Nod server's answer, or null when it offers none.
+String? versionIn(String answer) {
+  try {
+    if (jsonDecode(answer) case {'version': final String version} when RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+      return version;
+    }
+  } on FormatException {
+    // Some other page.
+  }
+  return null;
+}
+
 /// Finds the gadget, keeps the connection, and lends it the phone's internet.
 class Gadget extends ChangeNotifier {
   static const _background = MethodChannel('nod_gadget/background');
@@ -115,6 +127,8 @@ class Gadget extends ChangeNotifier {
   Place? place;
   String approved = ''; // "host:port" of the Nod server
   String? newerApp; // version of this app that the Nod server offers
+  DateTime? appChecked;
+  bool checkingApp = false;
 
   Link? _link;
   StreamSubscription<Uint8List>? _packets;
@@ -122,7 +136,7 @@ class Gadget extends ChangeNotifier {
   Timer? _refresh;
   bool _settingUp = false, _visible = true, _locating = false;
   int _attempt = 0;
-  DateTime _lastBusy = DateTime(0), _appChecked = DateTime(0);
+  DateTime _lastBusy = DateTime(0), _appAsked = DateTime(0);
   String _shown = '', _server = '';
 
   Future<void> start() async {
@@ -140,7 +154,7 @@ class Gadget extends ChangeNotifier {
     _refresh = Timer.periodic(const Duration(seconds: 3), (_) {
       // In the background, only often enough for the notification.
       if (phase == Phase.ready && (_visible || ticks++ % 10 == 0)) refresh();
-      checkForApp();
+      _checkForApp();
     });
     _syncBackground();
     await _checkBluetooth();
@@ -154,6 +168,7 @@ class Gadget extends ChangeNotifier {
       refresh();
       checkBackground();
       _checkPlace();
+      _checkForApp(10);
     }
   }
 
@@ -497,13 +512,18 @@ class Gadget extends ChangeNotifier {
     await link.update(image, onProgress);
   }
 
-  Future<Uint8List> _download(Uri uri, int limit, [void Function(double)? onProgress]) async {
+  Future<Uint8List> _download(
+    Uri uri,
+    int limit, {
+    void Function(double)? onProgress,
+    String missing = 'No firmware has been published yet.',
+  }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(uri);
       request.headers.set(HttpHeaders.userAgentHeader, 'nod-gadget-app');
       final response = await request.close();
-      if (response.statusCode == 404) throw GadgetError('No firmware has been published yet.');
+      if (response.statusCode == 404) throw GadgetError(missing);
       if (response.statusCode != 200) throw GadgetError('${uri.host} answered ${response.statusCode}. Try again later.');
       final bytes = BytesBuilder();
       await for (final part in response) {
@@ -521,25 +541,56 @@ class Gadget extends ChangeNotifier {
 
   // ---------------- Updates of this app ----------------
 
-  /// Asks the Nod server, at most once an hour, which version it offers.
-  Future<void> checkForApp() async {
+  /// Asks the Nod server which version it offers.
+  Future<void> lookForApp() async {
     final server = serverApproved ? state!.server : _server;
-    if (server.isEmpty || DateTime.now().difference(_appChecked).inMinutes < 60) return;
-    _appChecked = DateTime.now();
-    if (server != _server) await _prefs.setString('server', _server = server);
+    if (server.isEmpty) throw GadgetError('Connect your gadget to Nod first. Updates come from your Nod server.');
+    _appAsked = DateTime.now();
+    checkingApp = true;
+    notifyListeners();
     try {
-      final answer = jsonDecode(utf8.decode(await _download(Uri.parse('$server/api/gadget/app'), 1 << 16)));
-      final version = answer is Map && answer['version'] is String ? answer['version'] as String : '';
+      if (server != _server) await _prefs.setString('server', _server = server);
+      final bytes = await _download(
+        Uri.parse('$server/api/gadget/app'),
+        1 << 16,
+        missing: 'Your Nod server does not offer this app yet. Update its gadget add-on.',
+      );
+      final version = versionIn(utf8.decode(bytes, allowMalformed: true));
+      if (version == null) throw GadgetError('Your Nod server does not offer this app yet.');
       newerApp = isNewer(version, appVersion) ? version : null;
+      appChecked = DateTime.now();
+      if (newerApp != null) await _announce(version);
+    } finally {
+      checkingApp = false;
       notifyListeners();
-    } on Exception {
-      // An older add-on, or no connection. It asks again in an hour.
     }
+  }
+
+  /// The same, by itself: now and then, and without a word when it fails.
+  Future<void> _checkForApp([int minutes = 60]) async {
+    if (checkingApp || DateTime.now().difference(_appAsked).inMinutes < minutes) return;
+    try {
+      await lookForApp();
+    } on Exception {
+      // No connection, or not set up yet.
+    }
+  }
+
+  /// A notification of its own, once for each version.
+  Future<void> _announce(String version) async {
+    if (_prefs.getString('announced') == version) return;
+    await (Platform.isAndroid ? _background : phoneChannel).invokeMethod<void>('update', version);
+    await _prefs.setString('announced', version);
   }
 
   /// Android checks that it comes from the same maker, and asks before installing.
   Future<void> updateApp(void Function(double) onProgress) async {
-    final apk = await _download(Uri.parse('$_server/api/gadget/app/nod-gadget.apk'), 200 << 20, onProgress);
+    final apk = await _download(
+      Uri.parse('$_server/api/gadget/app/nod-gadget.apk'),
+      200 << 20,
+      onProgress: onProgress,
+      missing: 'Your Nod server does not have the file. Try again later.',
+    );
     final file = File('${Directory.systemTemp.path}/nod-gadget.apk');
     await file.writeAsBytes(apk, flush: true);
     if (await _background.invokeMethod<bool>('install', file.path) != true) {

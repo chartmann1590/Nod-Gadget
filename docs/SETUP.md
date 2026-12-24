@@ -258,8 +258,9 @@ complete and made for this gadget before it sends it. Or use the installer page 
 stay. With the app, a new version that cannot reach Nod is undone at the next
 restart.
 
-**The phone app:** it asks your Nod server for a newer version and shows a card
-when there is one. On Android, press **Update**. On an iPhone, download the new
+**The phone app:** it asks your Nod server for a newer version, and tells you with
+a notification and a card when there is one. **About** shows the version you have
+and a button to check now. On Android, press **Update**. On an iPhone, download the new
 file from Nod and install it with Sideloadly like the first time; your settings
 stay.
 

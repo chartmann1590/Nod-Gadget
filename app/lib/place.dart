@@ -8,6 +8,9 @@ import 'package:geolocator/geolocator.dart';
 
 import 'link.dart' show GadgetError;
 
+/// The iPhone's side of what plugins do not cover: ios/Runner/AppDelegate.swift.
+const phoneChannel = MethodChannel('nod_gadget/phone');
+
 /// Where the phone was when it lost the gadget. It never leaves the phone.
 class Place {
   const Place(this.latitude, this.longitude, this.accuracy, this.time);
@@ -84,7 +87,7 @@ Future<void> askToLocate() async {
   if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
   if (allowed == LocationPermission.whileInUse) {
     if (Platform.isIOS) {
-      await const MethodChannel('nod_gadget/place').invokeMethod<void>('always');
+      await phoneChannel.invokeMethod<void>('always');
       await Future<void>.delayed(const Duration(seconds: 1));
       // The question covers the app. iOS asks it only once.
       while (WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) {

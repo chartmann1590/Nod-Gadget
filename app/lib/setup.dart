@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:universal_ble/universal_ble.dart';
 
+import 'about.dart';
 import 'face.dart';
 import 'gadget.dart';
 
@@ -102,6 +103,14 @@ class _FindPageState extends State<FindPage> {
           ],
           if (!searching || _problem != null)
             FilledButton(onPressed: _search, child: Text(_problem == null ? 'Find my gadget' : 'Try again')),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => AboutPage(widget.gadget)),
+            ),
+            child: const Text('About this app'),
+          ),
         ],
       ],
     );

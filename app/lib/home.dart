@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'about.dart';
 import 'face.dart';
 import 'firmware.dart';
 import 'gadget.dart';
@@ -50,7 +51,7 @@ class HomePage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        if (gadget.newerApp != null) ...[_AppUpdate(gadget), const SizedBox(height: 12)],
+        if (gadget.newerApp != null) ...[AppUpdateCard(gadget), const SizedBox(height: 12)],
         Center(
           child: GadgetFace(
             level: battery == null ? null : battery / 100,
@@ -220,6 +221,14 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ],
+        Card(
+          child: ListTile(
+            title: const Text('About'),
+            subtitle: Text('App version $appVersion${gadget.newerApp == null ? '' : ', update ready'}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(context, AboutPage(gadget)),
+          ),
+        ),
       ],
     );
   }
@@ -277,53 +286,6 @@ class _LastPlace extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The Nod server has a newer version of this app.
-class _AppUpdate extends StatefulWidget {
-  const _AppUpdate(this.gadget);
-  final Gadget gadget;
-  @override
-  State<_AppUpdate> createState() => _AppUpdateState();
-}
-
-class _AppUpdateState extends State<_AppUpdate> {
-  double? _progress;
-
-  Future<void> _update() async {
-    setState(() => _progress = 0);
-    await attempt(
-      context,
-      () => widget.gadget.updateApp((p) {
-        if (mounted && (p - _progress!).abs() > 0.01) setState(() => _progress = p);
-      }),
-    );
-    if (mounted) setState(() => _progress = null);
-  }
-
-  @override
-  Widget build(BuildContext context) => Card(
-    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-    child: Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.system_update_outlined),
-          title: Text('App version ${widget.gadget.newerApp} is ready'),
-          subtitle: Text(
-            _progress != null
-                ? 'Downloading…'
-                : Platform.isAndroid
-                ? 'From your Nod server'
-                : 'Get it under Devices in Nod, and install it the way you installed this one',
-          ),
-          trailing: Platform.isAndroid && _progress == null
-              ? FilledButton(onPressed: _update, child: const Text('Update'))
-              : null,
-        ),
-        if (_progress != null) LinearProgressIndicator(value: _progress),
-      ],
-    ),
-  );
 }
 
 /// A slider that follows the finger and sends the value on release.

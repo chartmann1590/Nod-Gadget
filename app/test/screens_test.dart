@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nod_gadget/about.dart';
 import 'package:nod_gadget/gadget.dart';
 import 'package:nod_gadget/home.dart';
 import 'package:nod_gadget/main.dart';
@@ -29,6 +30,20 @@ void main() {
     expect(isNewer('1.10.0', '1.9.2'), isTrue);
     expect(isNewer('v1.0.0', '1.0.0'), isFalse);
     expect(isNewer('1.0.0', '1.0.1'), isFalse);
+  });
+
+  test('the version a Nod server offers', () {
+    expect(versionIn('{"version":"1.10.2","android":true}'), '1.10.2');
+    for (final bad in ['', '<html>', '[]', '{}', '{"version":3}', '{"version":null}', '{"version":"soon"}']) {
+      expect(versionIn(bad), isNull, reason: bad);
+    }
+  });
+
+  testWidgets('checking without a Nod server says why', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: nodTheme(Brightness.dark), home: AboutPage(Gadget())));
+    await tester.tap(find.text('Check for updates'));
+    await tester.pump();
+    expect(find.textContaining('Connect your gadget to Nod first'), findsOneWidget);
   });
 
   test('the app knows its own version', () {
@@ -58,7 +73,14 @@ void main() {
     ),
     'details': () => DetailsPage(at(Phase.ready)),
     'new server': () => HomePage(at(Phase.ready)..approved = ''),
-    'update': () => HomePage(at(Phase.ready)..newerApp = '1.2.0'),
+    'update': () => HomePage(at(Phase.ready)..newerApp = '9.0.0'),
+    'about': () => AboutPage(at(Phase.ready)..appChecked = DateTime(2026, 12, 24, 15, 42)),
+    'about update': () => AboutPage(
+      at(Phase.ready)
+        ..appChecked = DateTime(2026, 12, 24, 15, 42)
+        ..newerApp = '9.0.0',
+    ),
+    'about new': () => AboutPage(at(Phase.noGadget)),
   };
   for (final MapEntry(key: name, value: page) in pages.entries) {
     for (final (variant, brightness, width, scale) in [
