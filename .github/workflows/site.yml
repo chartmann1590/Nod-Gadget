@@ -17,7 +17,25 @@ permissions:
 concurrency: website
 
 jobs:
+  # Pages ignores a second deployment of the same commit. So a commit with a new
+  # firmware version waits for its release, which then brings the firmware too.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*NOD_FIRMWARE_VERSION "\(.*\)".*/\1/p' firmware/main/nod_api.h)
+          if gh release view "v$version" --json tagName; then echo go=yes >> "$GITHUB_OUTPUT"
+          else echo "Version $version is not released yet. Its release updates the website."; fi
+
   site:
+    needs: check
+    if: needs.check.outputs.go
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -38,39 +56,12 @@ jobs:
           else
             "$RUNNER_TEMP/venv/bin/python" web/build.py site
           fi
-      - id: upload
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site
-      # GitHub's own deploy step names a deployment after the commit, and Pages
-      # ignores a second one with the same name. A release comes from a commit
-      # that is already on the website, so each run gets a name of its own.
+      - run: sleep 15 # GitHub can take a moment to list the files just uploaded
       - id: pages
-        name: Deploy
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT: ${{ steps.upload.outputs.artifact_id }}
-        run: |
-          sleep 15 # GitHub can take a moment to list the files just uploaded
-          version="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-          echo "::add-mask::$token"
-          jq -n --argjson id "$ARTIFACT" --arg version "$version" --arg token "$token" \
-            '{artifact_id: $id, pages_build_version: $version, oidc_token: $token}' |
-            gh api "repos/$GITHUB_REPOSITORY/pages/deployments" --input - > deployment.json
-          echo "page_url=$(jq -r .page_url deployment.json)" >> "$GITHUB_OUTPUT"
-          jq 'del(.preview_url)' deployment.json
-          id=$(jq -r '.id // .status_url | tostring | sub(".*/deployments/"; "") | sub("/status$"; "")' deployment.json)
-          for _ in $(seq 60); do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$id" --jq .status)
-            echo "$status"
-            case "$status" in
-              succeed) exit 0 ;;
-              *fail* | *error* | *cancel* | *lost*) exit 1 ;;
-            esac
-            sleep 5
-          done
-          exit 1
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
       # Bing, DuckDuckGo, Yandex and others. Google reads the sitemap instead.
       - name: Tell search engines
         continue-on-error: true
