@@ -146,6 +146,16 @@ tbody th{font-weight:600}
 .prose code{font:.9em/1.5 ui-monospace,Consolas,Menlo,monospace;background:var(--raised);border-radius:.35rem;padding:.12em .4em;overflow-wrap:anywhere}
 .prose pre{background:var(--raised);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.25rem;overflow-x:auto}
 .prose pre code{background:none;padding:0;overflow-wrap:normal}
+/* Tutorials */
+.art{width:100%;border-radius:1.5rem;border:1px solid var(--line)}
+.page>.art{margin-top:2.5rem}
+.prose .art{margin-block:1.75rem}
+.prose .next{margin-top:3rem}
+.tutorials{list-style:none;padding:0;margin:3rem 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:2.75rem 2rem}
+.tutorials a{display:block;color:inherit;text-decoration:none}
+.tutorials strong{display:block;margin-top:1.1rem;font:600 1.2rem/1.35 Unbounded,sans-serif;letter-spacing:-.01em}
+.tutorials a:hover strong{text-decoration:underline;text-underline-offset:.2em}
+.tutorials p{margin-top:.4rem;color:var(--soft)}
 .scroll{overflow-x:auto}
 .prose table{font-size:1.0625rem}
 .box{border:1px solid var(--line);border-radius:1.25rem;padding:1.5rem;background:var(--raised)}
