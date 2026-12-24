@@ -11,6 +11,7 @@ on:
     tags: ['v*']
     paths-ignore: ['web/**', 'docs/**', '**.md', '.github/workflows/site.yml']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
