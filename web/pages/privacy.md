@@ -7,7 +7,7 @@ Last changed on December 24, 2026.
 
 ## Who this is about
 
-Nod Gadget is a project by [chartmann1590 on GitHub](https://github.com/chartmann1590). "We" means that project. This policy covers the gadget's firmware, the phone app, the add-on for Nod, and this website. It does not cover Nod itself, or the services you connect to Nod.
+Nod Gadget is a project by [chartmann1590 on GitHub](https://github.com/chartmann1590). "We" means that project. This policy covers the gadget's firmware, the phone app, the add-on for Nod, and this website. It does not cover Nod itself, or the services you connect to Nod. A version of the phone app made for Google Play shows ads and has [its own policy](/privacy-play/).
 
 We do not receive your recordings, messages, location, contacts or settings. We could not hand them over or sell them, because we do not have them.
 

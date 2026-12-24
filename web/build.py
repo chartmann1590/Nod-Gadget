@@ -22,6 +22,8 @@ firmware, version = (Path(sys.argv[2]), sys.argv[3]) if len(sys.argv) > 3 else (
 def md(text):
     """HTML and the list of its second-level headings."""
     m = markdown.Markdown(extensions=['tables', 'fenced_code', 'toc', 'sane_lists'])
+    # It also does not know ``` inside a list, only code that is indented further.
+    text = re.sub(r'^( {2,3})```\w*\n(.*?)^\1```$', lambda c: re.sub(rf'^{c[1]}', ' ' * 8, c[2], flags=re.M).rstrip(), text, flags=re.M | re.S)
     # Python-Markdown wants four spaces inside lists where GitHub takes three.
     body = m.convert(re.sub(r'^( {2,3})(?=\S)', '    ', text, flags=re.M))
     body = re.sub(r'(<table>.*?</table>)', r'<div class="scroll">\1</div>', body, flags=re.S)
@@ -113,14 +115,14 @@ def page(path, meta, body, name=None, data=(), index=True, pink=False):
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="{BASE}"><img src="{BASE}assets/icon.svg" alt="" width="32" height="32">Nod Gadget</a>
-<nav aria-label="Main">{link('guide/', 'Guide')}{link('install/', 'Install')}{link('faq/', 'FAQ')}<a href="{REPO}">GitHub</a></nav>
+<nav aria-label="Main">{link('tutorials/', 'Tutorials')}{link('guide/', 'Guide')}{link('install/', 'Install')}{link('faq/', 'FAQ')}<a href="{REPO}">GitHub</a></nav>
 </div></header>
 <main id="main">
 {body}
 </main>
 <footer><div class="wrap">
 <div><p><strong>Nod Gadget</strong></p><p>An independent project. Not affiliated with n8n, who make Nod, or Waveshare, who make the display.</p></div>
-<div><strong>Use it</strong><ul><li>{link('guide/', 'Setup guide')}</li><li>{link('install/', 'Install the firmware')}</li><li>{link('faq/', 'FAQ')}</li></ul></div>
+<div><strong>Use it</strong><ul><li>{link('tutorials/', 'Tutorials')}</li><li>{link('guide/', 'Setup guide')}</li><li>{link('install/', 'Install the firmware')}</li><li>{link('faq/', 'FAQ')}</li></ul></div>
 <div><strong>About</strong><ul><li><a href="{REPO}">Source on GitHub</a></li><li>{link('privacy/', 'Privacy policy')}</li><li>{link('terms/', 'Terms of use')}</li></ul></div>
 </div></footer>
 </body>
@@ -133,10 +135,11 @@ def page(path, meta, body, name=None, data=(), index=True, pink=False):
     target.write_text(text, 'utf-8', newline='\n')
 
 
-def text_page(path, name, meta, source):
+def text_page(path, name, meta, source, before='', after=''):
     body, contents = md(source)
-    page(path, meta, f'''<div class="wrap page">{{crumbs}}<h1>{meta['heading']}</h1><p class="lead">{meta['lead']}</p>
-<div class="columns"><nav class="toc" aria-label="On this page"><strong>On this page</strong>{contents}</nav><article class="prose">{body}</article></div></div>''', name)
+    assert '```' not in body and '<code>sh\n' not in body, f'{path}: a command is not shown as code'
+    page(path, meta, f'''<div class="wrap page">{{crumbs}}<h1>{meta['heading']}</h1><p class="lead">{meta['lead']}</p>{before}
+<div class="columns"><nav class="toc" aria-label="On this page"><strong>On this page</strong>{contents}</nav><article class="prose">{body}{after}</article></div></div>''', name)
 
 
 shutil.rmtree(out, ignore_errors=True)
@@ -179,7 +182,27 @@ text_page('guide/', 'Guide', {
     'heading': 'Set up your gadget',
     'lead': 'From a bare board to talking to your own Nod. No programming needed.'}, guide)
 
-for path, name in [('privacy', 'Privacy policy'), ('terms', 'Terms of use')]:
+# The tutorials, in order. Their pictures come from tools/tutorial_art.py.
+TUTORIALS = ['what-you-need', 'address', 'add-on', 'firmware', 'connect', 'use', 'help']
+
+
+def picture(name, alt, lazy=True):
+    return f'<img class="art" src="{BASE}assets/tutorials/{name}.webp" alt="{html.escape(alt)}" width="1200" height="675"{" loading=lazy" if lazy else ""}>'
+
+
+parts = [(slug, *front((WEB / f'pages/tutorials/{slug}.md').read_text('utf-8'))) for slug in TUTORIALS]
+for i, (slug, meta, body) in enumerate(parts):
+    body = re.sub(r'!\[(.*?)\]\((\w+)\)', lambda m: picture(m[2], m[1]), body)
+    after = f'<p class="next"><a class="button" href="{BASE}tutorials/{parts[i + 1][0]}/">Next: {parts[i + 1][1]["name"]}</a></p>' if i + 1 < len(parts) else ''
+    text_page(f'tutorials/{slug}/', meta['name'], meta, body, picture(meta['picture'], meta['alt'], lazy=False), after)
+page('tutorials/', {
+    'title': 'Nod Gadget tutorials: set up and use it, with pictures',
+    'description': 'Seven short tutorials with pictures: what to buy, an address for Nod, the add-on, the firmware, pairing, daily use, and fixing problems.'},
+    '<div class="wrap page">{crumbs}<h1>Tutorials</h1><p class="lead">Short, with pictures, and in the order you need them. The first five take you from a bare display to talking to your Nod.</p><ol class="tutorials">'
+    + ''.join(f'<li><a href="{BASE}tutorials/{slug}/">{picture(m["picture"], "", lazy=i > 1)}<strong>{m["name"]}</strong></a><p>{m["lead"]}</p></li>' for i, (slug, m, _) in enumerate(parts))
+    + '</ol></div>', 'Tutorials')
+
+for path, name in [('privacy', 'Privacy policy'), ('privacy-play', 'Privacy policy for Google Play'), ('terms', 'Terms of use')]:
     meta, body = front((WEB / f'pages/{path}.md').read_text('utf-8'))
     text_page(path + '/', name, meta, body)
 
@@ -187,7 +210,9 @@ meta, body = front((WEB / 'pages/404.html').read_text('utf-8'))
 page('404.html', meta, body, index=False)
 
 sources = {'': ['web/pages/index.html', 'web/pages/faq.md'], 'guide/': ['docs/SETUP.md'], 'install/': ['web/pages/install.html'],
-           'faq/': ['web/pages/faq.md'], 'privacy/': ['web/pages/privacy.md'], 'terms/': ['web/pages/terms.md']}
+           'faq/': ['web/pages/faq.md'], 'privacy/': ['web/pages/privacy.md'], 'terms/': ['web/pages/terms.md'],
+           'privacy-play/': ['web/pages/privacy-play.md'], 'tutorials/': ['web/pages/tutorials'],
+           **{f'tutorials/{slug}/': [f'web/pages/tutorials/{slug}.md'] for slug in TUTORIALS}}
 rows = ''
 for path, files in sources.items():
     day = changed(*files)
