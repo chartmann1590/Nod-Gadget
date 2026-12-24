@@ -176,6 +176,20 @@ export function spokenText(value: string): string {
   return head.slice(0, end > 200 ? end + 1 : SPOKEN_CHARS).trim();
 }
 
+/**
+ * What an approval would do, letter for letter, because the owner decides by it.
+ * The gadget only has ASCII letters: others are shown as their code, never left
+ * out or replaced by similar ones.
+ */
+export function gadgetLiteral(value: string, limit: number): { text: string; complete: boolean } {
+  const text = value
+    .replace(/\r\n/g, '\n')
+    .replace(/[^\n\x20-\x7E]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+  return text.length <= limit
+    ? { text, complete: true }
+    : { text: `${text.slice(0, limit - 3)}...`, complete: false };
+}
+
 export function utcOffsetMinutes(timeZone: string, at = new Date()): number {
   try {
     const parts = Object.fromEntries(
@@ -594,15 +608,20 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
         action: string;
         args: unknown;
         card_question: string | null;
-      }) => ({
-        id: a.id,
-        title: gadgetText(a.title || a.action, 90),
-        action: a.action,
-        detail: gadgetText(
-          a.card_question || (typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {})),
-          220,
-        ),
-      }),
+      }) => {
+        const args = typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {}, null, 1);
+        const detail = gadgetLiteral(
+          [a.card_question, `${a.action}\n${args}`].filter(Boolean).join('\n\n'),
+          1500,
+        );
+        return {
+          id: a.id,
+          title: gadgetLiteral(a.title || a.action, 90).text,
+          action: a.action,
+          detail: detail.text,
+          complete: detail.complete, // otherwise the gadget does not offer to approve it
+        };
+      },
     );
     // Nod's tasks table tracks state in `state` (open/closed/...), not a
     // `status` column; map it onto the gadget protocol's status field.

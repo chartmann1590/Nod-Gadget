@@ -328,6 +328,7 @@ int nod_poll(nod_conn_t *c, nod_poll_t *out)
         str(it, "id", a->id, sizeof(a->id));
         str(it, "title", a->title, sizeof(a->title));
         str(it, "detail", a->detail, sizeof(a->detail));
+        a->complete = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(it, "complete"));
     }
     cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "tasks"))
     {

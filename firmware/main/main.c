@@ -566,7 +566,9 @@ static void beep_task(void *arg)
 
 // Over the USB cable: "tap X Y", "hold X Y MS", "ask TEXT", "wake", "lock", "info",
 // "wifi NAME<tab>PASSWORD",
+// "card" (a made-up approval, until the next poll),
 // "shot" (a BMP of the screen, raw bytes after a "BMP <size>" line).
+#if CONFIG_NOD_TEST_CONSOLE
 static void console_task(void *arg)
 {
     char line[160];
@@ -595,7 +597,20 @@ static void console_task(void *arg)
             if (tab) *tab++ = 0;
             net_add(line + 5, tab ? tab : "");
         }
-        else if (!strcmp(line, "shot")) {
+        else if (!strncmp(line, "card ", 5)) { // "card ID LINES"
+            nod_approval_t *a = &s_poll->approvals[0];
+            s_poll->approval_count = 1;
+            a->complete = true;
+            strlcpy(a->title, "Send email", sizeof(a->title));
+            int lines = 1;
+            sscanf(line + 5, "%40s %d", a->id, &lines);
+            a->detail[0] = 0;
+            for (int i = 1; i <= lines; i++) {
+                size_t at = strlen(a->detail);
+                snprintf(a->detail + at, sizeof(a->detail) - at, "line %d of card %s\n", i, a->id);
+            }
+            ui_set_data(s_poll);
+        } else if (!strcmp(line, "shot")) {
             ui_event_t e = {.type = UI_EVT_SHOT};
             xQueueSend(s_sync_q, &e, 0); // needs that task's bigger stack
         } else if (!strcmp(line, "info"))
@@ -605,6 +620,7 @@ static void console_task(void *arg)
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), net_rssi(), ui_locked());
     }
 }
+#endif
 
 // ---------------- Start-up ----------------
 // The CO5300 only accepts areas that start on even and end on odd pixels.
@@ -665,8 +681,10 @@ void app_main(void)
     ble_start(on_event);
     show_start();
 
+#if CONFIG_NOD_TEST_CONSOLE
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 2048, .rx_buffer_size = 256};
     if (usb_serial_jtag_driver_install(&usb) == ESP_OK) xTaskCreateWithCaps(console_task, "console", 4096, NULL, 2, NULL, MALLOC_CAP_SPIRAM);
+#endif
     // Internal RAM is scarce, but a task that writes flash (settings, updates)
     // must have its stack there. Of these, only sync does.
     // Network tasks need room for a TLS handshake.

@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.1.0"
+#define NOD_FIRMWARE_VERSION "1.1.1"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
 #define NOD_MAX_TASKS 12
@@ -44,7 +44,8 @@ typedef struct {
     char id[48], name[32], job[64], avatar[40];
 } nod_agent_t;
 typedef struct {
-    char id[48], title[96], detail[232];
+    char id[48], title[96], detail[1504];
+    bool complete; // the detail is all there is to know
 } nod_approval_t;
 typedef struct {
     char title[96], agent[32], status[16];

@@ -38,7 +38,7 @@ Bridge, from `bridge/`: `npm test`.
 
 - `sdkconfig` is generated. Put changes in `sdkconfig.defaults`; they don't override an existing `sdkconfig`, so regenerate it (`idf.py set-target esp32s3`).
 - **Flashing writes to the physical device: only do it when the owner says so.**
-- The serial console (115200) takes commands for testing: `tap X Y`, `hold X Y MS`, `ask TEXT`, `wake`, `lock`, `info`, `shot`, `wifi NAME<tab>PASSWORD`.
+- With `CONFIG_NOD_TEST_CONSOLE=y` in the local `sdkconfig` (off by default, never in a release), the serial console (115200) takes commands for testing: `tap X Y`, `hold X Y MS`, `ask TEXT`, `wake`, `lock`, `info`, `shot`, `wifi NAME<tab>PASSWORD`.
 
 ## Versions and releases
 

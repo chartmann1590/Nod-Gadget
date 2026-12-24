@@ -53,7 +53,7 @@ ul{list-style:none;margin:.6rem 0 0;padding:0}
 <p id="message" role="status"></p>
 <script>
 const $=id=>document.getElementById(id);let list='',urlSet=false;
-const act=b=>fetch('/do',{method:'POST',body:JSON.stringify(b)}).then(refresh).catch(()=>{});
+const act=b=>fetch('/do',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(refresh).catch(()=>{});
 const pick=()=>{$('other').hidden=$('pick').value!==''};
 $('pick').onchange=pick;
 $('wifi').onsubmit=e=>{e.preventDefault();const ssid=$('pick').value||$('ssid').value;if(ssid){act({ssid,pass:$('pass').value});$('pass').value=''}};

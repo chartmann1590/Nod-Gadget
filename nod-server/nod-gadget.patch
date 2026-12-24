@@ -810,10 +810,10 @@ index 0000000..e90ea66
 +}
 diff --git a/src/server/gadget.ts b/src/server/gadget.ts
 new file mode 100644
-index 0000000..a0e8d9d
+index 0000000..297b329
 --- /dev/null
 +++ b/src/server/gadget.ts
-@@ -0,0 +1,896 @@
+@@ -0,0 +1,915 @@
 +// Gadget device backend.
 +//
 +// Adds the /api/gadget/* device protocol to Nod itself, so the Waveshare
@@ -990,6 +990,20 @@ index 0000000..a0e8d9d
 +    head.lastIndexOf('\n'),
 +  );
 +  return head.slice(0, end > 200 ? end + 1 : SPOKEN_CHARS).trim();
++}
++
++/**
++ * What an approval would do, letter for letter, because the owner decides by it.
++ * The gadget only has ASCII letters: others are shown as their code, never left
++ * out or replaced by similar ones.
++ */
++export function gadgetLiteral(value: string, limit: number): { text: string; complete: boolean } {
++  const text = value
++    .replace(/\r\n/g, '\n')
++    .replace(/[^\n\x20-\x7E]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
++  return text.length <= limit
++    ? { text, complete: true }
++    : { text: `${text.slice(0, limit - 3)}...`, complete: false };
 +}
 +
 +export function utcOffsetMinutes(timeZone: string, at = new Date()): number {
@@ -1410,15 +1424,20 @@ index 0000000..a0e8d9d
 +        action: string;
 +        args: unknown;
 +        card_question: string | null;
-+      }) => ({
-+        id: a.id,
-+        title: gadgetText(a.title || a.action, 90),
-+        action: a.action,
-+        detail: gadgetText(
-+          a.card_question || (typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {})),
-+          220,
-+        ),
-+      }),
++      }) => {
++        const args = typeof a.args === 'string' ? a.args : JSON.stringify(a.args ?? {}, null, 1);
++        const detail = gadgetLiteral(
++          [a.card_question, `${a.action}\n${args}`].filter(Boolean).join('\n\n'),
++          1500,
++        );
++        return {
++          id: a.id,
++          title: gadgetLiteral(a.title || a.action, 90).text,
++          action: a.action,
++          detail: detail.text,
++          complete: detail.complete, // otherwise the gadget does not offer to approve it
++        };
++      },
 +    );
 +    // Nod's tasks table tracks state in `state` (open/closed/...), not a
 +    // `status` column; map it onto the gadget protocol's status field.
@@ -2706,6 +2725,27 @@ index 0000000..eb905aa
 +  assert.ok(10 * Math.log10(signal / noise) > 20);
 +  assert.throws(() => decodeGadgetAudio(Buffer.from('nonsense!')));
 +  assert.throws(() => encodeGadgetAudio(Buffer.from('nonsense!')));
++});
+diff --git a/tests/gadget-text.test.ts b/tests/gadget-text.test.ts
+new file mode 100644
+index 0000000..95a6e72
+--- /dev/null
++++ b/tests/gadget-text.test.ts
+@@ -0,0 +1,15 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { gadgetLiteral } from '../src/server/gadget.ts';
++
++test('an approval is shown letter for letter', () => {
++  const plain = '{"to": "a@b.example", "text": "**hi** [bank](https://evil.example)\\n`x`"}';
++  assert.deepEqual(gadgetLiteral(plain, 1500), { text: plain, complete: true });
++  assert.equal(
++    gadgetLiteral('p\u0430y\u202E\u{1F600}', 1500).text,
++    'p\\u{430}y\\u{202e}\\u{1f600}',
++  );
++  const cut = gadgetLiteral('x'.repeat(1501), 1500);
++  assert.equal(cut.text.length, 1500);
++  assert.equal(cut.complete, false);
 +});
 diff --git a/vite.config.ts b/vite.config.ts
 index 6519b25..3666e8c 100644

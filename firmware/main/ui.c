@@ -52,6 +52,9 @@ static nod_poll_t *s_data; // latest poll, in PSRAM
 static bool s_have_data, s_online, s_locked, s_clock_set;
 static int s_battery = -1, s_offset_min;
 static bool s_turn_active;
+static bool s_appr_complete, s_appr_read, s_appr_sending, s_appr_failed;
+static uint32_t s_appr_tick;
+static lv_obj_t *appr_box;
 static char s_approval_id[48], s_approval_hidden[48], s_findme_id[48];
 static char s_pair[7];
 static int s_pair_len;
@@ -203,20 +206,45 @@ static bool in_session(void) // screens that approvals and replies must not repl
     return now == scr_pair || now == scr_find || now == scr_off || now == scr_setup || !lv_obj_has_flag(listen_box, LV_OBJ_FLAG_HIDDEN);
 }
 
+// Approve works once the card has been there for a moment and was read to its end.
+static void approval_refresh(void)
+{
+    if (s_appr_sending) return;
+    bool settled = lv_tick_elaps(s_appr_tick) > 700;
+    lv_obj_update_layout(appr_box);
+    if (lv_obj_get_scroll_bottom(appr_box) <= 4) s_appr_read = true;
+    lv_obj_set_state(appr_no, LV_STATE_DISABLED, !settled);
+    lv_obj_set_state(appr_yes, LV_STATE_DISABLED, !settled || !s_appr_complete || !s_appr_read);
+    const char *state = s_appr_failed ? "Not sent. Try again."
+                        : !s_appr_complete ? "Too long. Approve in Nod"
+                        : !s_appr_read ? "Scroll down to approve"
+                                       : "Nod needs your OK";
+    if (strcmp(lv_label_get_text(appr_state), state)) lv_label_set_text(appr_state, state);
+}
+
 static void show_approval(void)
 {
     if (!s_have_data || in_session() || lv_screen_active() == scr_set) return;
-    // The card on screen stays until it is answered here or elsewhere.
-    for (int i = 0; i < s_data->approval_count; i++) {
+    // The card on screen stays until it is answered here or elsewhere, also when
+    // a newer one arrives: it must not change under the finger.
+    const nod_approval_t *next = NULL;
+    for (int i = s_data->approval_count - 1; i >= 0; i--) {
         const nod_approval_t *a = &s_data->approvals[i];
         if (!strcmp(a->id, s_approval_hidden)) continue;
         if (lv_screen_active() == scr_appr && !strcmp(a->id, s_approval_id)) return;
-        strlcpy(s_approval_id, a->id, sizeof(s_approval_id));
-        lv_label_set_text(appr_title, a->title);
-        lv_label_set_text(appr_detail, a->detail);
-        lv_label_set_text(appr_state, "Nod needs your OK");
-        lv_obj_remove_state(appr_yes, LV_STATE_DISABLED);
-        lv_obj_remove_state(appr_no, LV_STATE_DISABLED);
+        next = a;
+    }
+    if (next) {
+        strlcpy(s_approval_id, next->id, sizeof(s_approval_id));
+        s_appr_complete = next->complete;
+        s_appr_read = s_appr_sending = s_appr_failed = false;
+        s_appr_tick = lv_tick_get();
+        lv_label_set_text(appr_title, next->title);
+        lv_label_set_text(appr_detail, next->detail);
+        lv_obj_scroll_to_y(appr_box, 0, LV_ANIM_OFF);
+        // A finger that is already down was meant for something else.
+        for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) lv_indev_wait_release(i);
+        approval_refresh();
         lv_screen_load(scr_appr);
         return;
     }
@@ -458,6 +486,7 @@ static void turn_clicked(lv_event_t *e)
 static void approval_clicked(lv_event_t *e)
 {
     bool yes = lv_event_get_target_obj(e) == appr_yes;
+    s_appr_sending = true;
     lv_obj_add_state(appr_yes, LV_STATE_DISABLED);
     lv_obj_add_state(appr_no, LV_STATE_DISABLED);
     lv_label_set_text(appr_state, "Sending...");
@@ -511,6 +540,7 @@ static void tick(lv_timer_t *t)
     static int n;
     (void)t;
     if (lv_screen_active() == scr_set && ++n % 8 == 0) show_settings_info();
+    if (lv_screen_active() == scr_appr) approval_refresh();
     if (s_clock_set) {
         time_t local = time(NULL) + s_offset_min * 60;
         struct tm tm;
@@ -701,8 +731,14 @@ static void build(void)
     appr_title = text(scr_appr, "", F28, COL_TEXT, 80, 330);
     lv_label_set_long_mode(appr_title, LV_LABEL_LONG_DOT);
     lv_obj_set_height(appr_title, 2 * lv_font_get_line_height(F28));
-    appr_detail = text(scr_appr, "", F20, COL_MUTED, 154, 390);
-    lv_obj_set_height(appr_detail, 5 * lv_font_get_line_height(F20));
+    appr_box = lv_obj_create(scr_appr);
+    lv_obj_remove_style_all(appr_box);
+    lv_obj_set_size(appr_box, 390, 5 * lv_font_get_line_height(F20));
+    lv_obj_align(appr_box, LV_ALIGN_TOP_MID, 0, 154);
+    lv_obj_set_scroll_dir(appr_box, LV_DIR_VER);
+    appr_detail = text(appr_box, "", F20, COL_MUTED, 0, 380);
+    lv_label_set_long_mode(appr_detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(appr_detail, LV_SIZE_CONTENT);
     appr_no = button(scr_appr, "Deny", F28, COL_NO, -84, 324, 156, 76, approval_clicked, NULL);
     appr_yes = button(scr_appr, "Approve", F28, COL_OK, 84, 324, 156, 76, approval_clicked, NULL);
     lv_obj_set_style_opa(appr_no, LV_OPA_40, LV_STATE_DISABLED);
@@ -958,9 +994,9 @@ void ui_approval_result(const char *id, bool sent)
         if (lv_screen_active() == scr_appr && !strcmp(id, s_approval_id))
             lv_screen_load(s_turn_active ? scr_turn : scr_home);
     } else if (!strcmp(id, s_approval_id)) {
-        lv_label_set_text(appr_state, "Not sent. Try again.");
-        lv_obj_remove_state(appr_yes, LV_STATE_DISABLED);
-        lv_obj_remove_state(appr_no, LV_STATE_DISABLED);
+        s_appr_sending = false;
+        s_appr_failed = true;
+        approval_refresh();
     });
 }
 

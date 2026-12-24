@@ -345,7 +345,21 @@ cJSON *net_state(void)
     return j;
 }
 
-static esp_err_t get_state(httpd_req_t *req) { return send_json(req, net_state()); }
+// Only the setup page itself may read or change anything, not some other site
+// that is open on the same phone.
+static bool from_page(httpd_req_t *req)
+{
+    char value[40];
+    if (httpd_req_get_hdr_value_str(req, "Host", value, sizeof(value)) != ESP_OK || strcmp(value, "192.168.4.1")) return false;
+    esp_err_t err = httpd_req_get_hdr_value_str(req, "Origin", value, sizeof(value));
+    return err == ESP_ERR_NOT_FOUND || (err == ESP_OK && !strcmp(value, "http://192.168.4.1"));
+}
+
+static esp_err_t get_state(httpd_req_t *req)
+{
+    if (!from_page(req)) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Open http://192.168.4.1");
+    return send_json(req, net_state());
+}
 
 static void copy(const cJSON *j, const char *key, char *out, size_t len)
 {
@@ -383,7 +397,11 @@ bool net_action(const cJSON *j)
 
 static esp_err_t post_action(httpd_req_t *req)
 {
-    char body[400];
+    char body[400], type[40];
+    // Other sites cannot send this type without asking first, which we never allow.
+    if (!from_page(req) || httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK ||
+        strncmp(type, "application/json", 16))
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Open http://192.168.4.1");
     if (req->content_len >= sizeof(body)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Too long");
     size_t got = 0;
     while (got < req->content_len) {
