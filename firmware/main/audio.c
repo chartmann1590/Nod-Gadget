@@ -222,7 +222,7 @@ int audio_input_level(void)
 // Reply audio is unpacked into PSRAM as it downloads while a task plays it.
 // Playing starts once the rest is due to arrive before it is needed, so a
 // slow link means a slightly later start and not gaps in the speech.
-#define MIN_BUFFER_MS 600
+#define MIN_BUFFER_MS 1500 // a one-word reply arrives whole before it starts
 #define REFILL_MS 1500 // after running dry anyway
 #define MAX_PLAY_SAMPLES (AUDIO_SAMPLE_RATE * 180)
 static int16_t *s_play_buf;

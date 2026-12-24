@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.1.1"
+#define NOD_FIRMWARE_VERSION "1.1.2"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
 #define NOD_MAX_TASKS 12

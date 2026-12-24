@@ -272,6 +272,9 @@ type TurnState = 'running' | 'needs_approval' | 'done' | 'failed' | 'cancelled';
 // chain and answer with the newest reply anywhere along it. A message sent
 // while Nod is busy with the same task moves to that turn, and its own turn
 // ends at once without a reply: follow the message as well.
+// After the final answer Nod may condense the chat for over a minute before the
+// turn ends. So a turn counts as done once 'final' is its newest event, came
+// after the question, and is 5 seconds old (the text can be saved just after it).
 async function turnProgress(turnId: string) {
   const { rows } = await pool.query<{
     id: string;
@@ -279,6 +282,7 @@ async function turnProgress(turnId: string) {
     reason: string | null;
     needsOwner: boolean;
     handingOver: boolean | null;
+    answered: boolean | null;
   }>(
     `WITH RECURSIVE chain(id, depth) AS (
        SELECT $1::uuid, 0
@@ -296,7 +300,12 @@ async function turnProgress(turnId: string) {
          AND a.status = 'pending' AND ${NEEDS_OWNER}) AS "needsOwner",
        u.finished_at > now() - interval '15 seconds' AND EXISTS (SELECT 1 FROM approvals a
          WHERE a.turn_id = u.id AND a.owner_id = $2 AND a.execution_turn_id IS NULL
-         AND a.status NOT IN ('declined', 'expired')) AS "handingOver"
+         AND a.status NOT IN ('declined', 'expired')) AS "handingOver",
+       (SELECT e.type = 'final' AND e.created_at < now() - interval '5 seconds'
+          AND e.created_at > (SELECT m.created_at FROM turns q
+            JOIN messages m ON m.id = q.message_id AND m.owner_id = $2 WHERE q.id = $1)
+        FROM turn_events e WHERE e.turn_id = u.id AND (e.type <> 'final' OR e.run_id::text = u.id::text)
+        ORDER BY e.created_at DESC, e.type = 'final' DESC LIMIT 1) AS answered
      FROM chain c
      JOIN turns u ON u.id = c.id AND u.owner_id = $2
      ORDER BY c.depth, u.created_at`,
@@ -305,7 +314,7 @@ async function turnProgress(turnId: string) {
   const last = rows.at(-1);
   if (!last) return null;
   let state: TurnState = 'running';
-  if (last.status === 'succeeded') state = 'done';
+  if (last.status === 'succeeded' || (last.status === 'running' && last.answered)) state = 'done';
   else if (last.status === 'failed') state = 'failed';
   // Approving cancels the turn that asked and starts another in its place.
   else if (last.status === 'cancelled') state = last.handingOver ? 'running' : 'cancelled';
