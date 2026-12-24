@@ -13,7 +13,7 @@ Nod, your display, your phone and the services you connect have their own terms.
 
 ## Using it
 
-You may install and use Nod Gadget for free on your own devices and your own Nod server. The source code is public on GitHub. For copying, changing or passing on the code, the license in the [repository](https://github.com/chartmann1590/Nod-Gadget) applies. If there is none for a part, ask first. Software from others that is included keeps its own license.
+You may install and use Nod Gadget for free on your own devices and your own Nod server. The source code is on GitHub under the [MIT License](https://github.com/chartmann1590/Nod-Gadget/blob/main/LICENSE), so you may also copy, change and share it. Software from others that is included keeps its own license. Where these terms and a license differ about the code, the license applies.
 
 Please do not use Nod Gadget to break the law, to record people without the consent the law requires, or to get into systems that are not yours.
 

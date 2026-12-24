@@ -10,7 +10,7 @@ The Waveshare ESP32-S3-Touch-AMOLED-1.75C, with the C at the end. It has the rou
 No. You buy the display from Waveshare or a shop that carries it, and install Nod Gadget on it yourself.
 
 ## What does it cost? *
-Nod Gadget is free. You pay for the display, and for whatever your Nod server uses, such as the AI model and voice provider you chose there.
+Nod Gadget is free and open source, under the MIT License. You pay for the display, and for whatever your Nod server uses, such as the AI model and voice provider you chose there.
 
 ## Is it always listening? *
 No. There is no wake word. It records only while you hold the top button or the button on the screen.

@@ -149,7 +149,7 @@ page('', meta, body.replace('{faq_short}', details(short)), pink=True, data=[
     {'@context': 'https://schema.org', '@type': 'SoftwareApplication', 'name': 'Nod Gadget', 'url': SITE,
      'description': meta['description'], 'image': SITE + 'assets/share.png', 'applicationCategory': 'UtilitiesApplication',
      'operatingSystem': 'ESP32-S3, Android, iOS', 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'USD'},
-     'author': {'@type': 'Person', 'name': 'chartmann1590', 'url': 'https://github.com/chartmann1590'}, 'sameAs': REPO}])
+     'license': REPO + '/blob/main/LICENSE', 'author': {'@type': 'Person', 'name': 'chartmann1590', 'url': 'https://github.com/chartmann1590'}, 'sameAs': REPO}])
 
 meta, body = front((WEB / 'pages/faq.html').read_text('utf-8'))
 page('faq/', meta, body.replace('{toc}', toc([*((SLUG(g), g) for g, _ in FAQ), ('ask', 'Ask something else')])).replace(

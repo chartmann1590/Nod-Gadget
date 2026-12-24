@@ -82,3 +82,10 @@ app cannot read your messages. See
 
 Pushing a tag such as `v1.0.0` builds the firmware and app, publishes them as a
 release, and updates the website, which every push to `web/` or the guide does too.
+
+## License
+
+[MIT](LICENSE). Nod's own code in `nod-server/nod-gadget.patch`, and its
+character and logo in `avatars/`, belong to Nod and stay under its
+[Apache License 2.0](https://github.com/n8n-io/nod/blob/main/LICENSE). The
+website's fonts, Unbounded and Figtree, are under the SIL Open Font License.
