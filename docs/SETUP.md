@@ -144,9 +144,13 @@ address). `Device token required` is the right answer.
 
 ### If the add-on does not fit
 
-The add-on was made for Nod commit `10e14967`. Nod changes quickly, and a later
-version, or your own changes, can touch the same lines. Then:
+The add-on was made for **Nod 0.11.4**. Nod changes quickly, and a later version,
+or your own changes, can touch the same lines. An older Nod: update it first. A
+newer Nod, or your own changes:
 
+- use the version it was made for: `git checkout nod-v0.11.4` in the Nod folder.
+  Only on a new server: do not take a Nod that has already run back to an older
+  version, because its data may be newer; or
 - see if this repository has a newer add-on: `git pull` in `Nod-Gadget`; or
 - let Git merge it: `git apply --3way /path/to/nod-gadget.patch` in the Nod
   folder, and solve the places it marks. They are small: the new files stand on

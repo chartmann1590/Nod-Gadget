@@ -6,8 +6,8 @@
 // title rendered by PageHeader); devices.css only styles what's unique
 // to this page, with the same tokens as Channels/Apps.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Loading, Notice } from '../components/ui';
-import { MapPin, Shuffle, Smartphone } from '../components/icons';
+import { Button, Loading, Notice } from '../ui/ui';
+import { MapPin, Shuffle, Smartphone } from '../ui/icons';
 import './devices.css';
 
 interface GadgetDevice {

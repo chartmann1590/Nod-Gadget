@@ -57,7 +57,7 @@ if added; then
   say "The gadget add-on is already there."
 else
   git apply --check "$patch" 2>/dev/null ||
-    stop "this version of Nod does not match the add-on, so nothing was changed. See \"If the add-on does not fit\" in docs/SETUP.md."
+    stop "this version of Nod does not match the add-on (made for Nod 0.11.4), so nothing was changed. See \"If the add-on does not fit\" in docs/SETUP.md."
   (umask 022 && git apply "$patch")
   say "Added the gadget files."
 fi

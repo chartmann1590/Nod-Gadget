@@ -595,7 +595,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/server/access.ts b/src/server/access.ts
-index d2dd839..482e841 100644
+index d2dd8396..482e8411 100644
 --- a/src/server/access.ts
 +++ b/src/server/access.ts
 @@ -2,6 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -649,7 +649,7 @@ index d2dd839..482e841 100644
        let requested: URL;
        try {
 diff --git a/src/server/app.ts b/src/server/app.ts
-index 519f814..f5f99e0 100644
+index a78c67d6..8217f77a 100644
 --- a/src/server/app.ts
 +++ b/src/server/app.ts
 @@ -32,6 +32,7 @@ import {
@@ -660,7 +660,7 @@ index 519f814..f5f99e0 100644
  import { afterCommit, transaction } from './transaction.ts';
  import { artifactSorts, artifactTypes } from '../shared/attachment-kind.ts';
  import { artifactView, localArtifacts, type ArtifactService } from './artifacts.ts';
-@@ -293,6 +294,8 @@ export interface AppDependencies {
+@@ -334,6 +335,8 @@ export interface AppDependencies {
    admission?: WorkAdmission;
    artifacts?: ArtifactService;
    speech?: SpeechService;
@@ -669,7 +669,7 @@ index 519f814..f5f99e0 100644
    attributeAudioUsage?: (client: PoolClient, ids: string[], turnId: string) => Promise<void>;
    submitMessage?: typeof submitUserMessage;
    reactToMessage?: (
-@@ -444,6 +447,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
+@@ -486,6 +489,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
    });
    await app.register(multipart, { limits: { fileSize: fileBytes, files: 1, fields: 5 } });
    const audioMessages = registerAudioMessages(app, dependencies);
@@ -678,7 +678,7 @@ index 519f814..f5f99e0 100644
      await pool.query('SELECT 1');
      return { ok: true };
 diff --git a/src/server/composition.ts b/src/server/composition.ts
-index c668e44..efdddc9 100644
+index 74ff05bd..beb5a3d8 100644
 --- a/src/server/composition.ts
 +++ b/src/server/composition.ts
 @@ -83,6 +83,7 @@ import type { MemoryCurator } from '../ports/memory-curator.ts';
@@ -689,7 +689,7 @@ index c668e44..efdddc9 100644
  import { createSpeechRouter } from './speech-router.ts';
  import { createLocalSpeechProvider } from '../providers/local-speech/index.ts';
  import type { MessagingTransport } from '../ports/messaging.ts';
-@@ -3450,6 +3451,7 @@ async function initializeApplication(
+@@ -3497,6 +3498,7 @@ async function initializeApplication(
      submitMessage: userMessages.submit,
      reactToMessage,
      speech,
@@ -699,7 +699,7 @@ index c668e44..efdddc9 100644
      taskLedger: tasks.read,
 diff --git a/src/server/gadget-audio.ts b/src/server/gadget-audio.ts
 new file mode 100644
-index 0000000..39edf95
+index 00000000..39edf957
 --- /dev/null
 +++ b/src/server/gadget-audio.ts
 @@ -0,0 +1,89 @@
@@ -794,7 +794,7 @@ index 0000000..39edf95
 +}
 diff --git a/src/server/gadget-url.ts b/src/server/gadget-url.ts
 new file mode 100644
-index 0000000..e90ea66
+index 00000000..e90ea669
 --- /dev/null
 +++ b/src/server/gadget-url.ts
 @@ -0,0 +1,10 @@
@@ -810,7 +810,7 @@ index 0000000..e90ea66
 +}
 diff --git a/src/server/gadget.ts b/src/server/gadget.ts
 new file mode 100644
-index 0000000..a5ccc51
+index 00000000..a5ccc519
 --- /dev/null
 +++ b/src/server/gadget.ts
 @@ -0,0 +1,1003 @@
@@ -1818,7 +1818,7 @@ index 0000000..a5ccc51
 +  });
 +}
 diff --git a/src/shared/app-pages.json b/src/shared/app-pages.json
-index e8210bb..c5f1c2e 100644
+index e8210bbe..c5f1c2e0 100644
 --- a/src/shared/app-pages.json
 +++ b/src/shared/app-pages.json
 @@ -2,6 +2,7 @@
@@ -1830,7 +1830,7 @@ index e8210bb..c5f1c2e 100644
    "/usage": "Usage",
    "/vault": "Vault",
 diff --git a/src/web/components/bots.tsx b/src/web/components/bots.tsx
-index 01cd571..2aa75af 100644
+index 5a798c46..8af32f36 100644
 --- a/src/web/components/bots.tsx
 +++ b/src/web/components/bots.tsx
 @@ -27,6 +27,7 @@ import {
@@ -1838,10 +1838,10 @@ index 01cd571..2aa75af 100644
    X,
    type IconComponent,
 +  Smartphone,
- } from './common-icons';
- import { Tooltip } from './tooltip';
+ } from '../ui/common-icons';
+ import { Tooltip } from '../ui/tooltip';
  import { NodAvatar, BotAvatar } from './bot-avatar';
-@@ -268,6 +269,7 @@ function BotScroll({ children }: { children: ReactNode }) {
+@@ -262,6 +263,7 @@ function BotScroll({ children }: { children: ReactNode }) {
  
  const sidebarIcons: Partial<Record<(typeof sidebarItems)[number]['path'], IconComponent>> = {
    '/apps': Blocks,
@@ -1849,57 +1849,20 @@ index 01cd571..2aa75af 100644
    '/channels': Send,
    '/artifacts': FileText,
  };
-diff --git a/src/web/components/common-icons.ts b/src/web/components/common-icons.ts
-index b76978c..d7df3f0 100644
---- a/src/web/components/common-icons.ts
-+++ b/src/web/components/common-icons.ts
-@@ -10,6 +10,7 @@ import {
-   Presentation as LucidePresentation,
-   Repeat as LucideRepeat,
-   Route as LucideRoute,
-+  Smartphone as LucideSmartphone,
- } from 'lucide-react';
- import * as drawings from './icon-drawings';
- import { n8nIcon, lucideIcon } from './core-icons';
-@@ -78,3 +79,4 @@ export const Pause = lucideIcon(LucidePause);
- export const Presentation = lucideIcon(LucidePresentation);
- export const Repeat = lucideIcon(LucideRepeat);
- export const Route = lucideIcon(LucideRoute);
-+export const Smartphone = lucideIcon(LucideSmartphone);
-diff --git a/src/web/components/icons.tsx b/src/web/components/icons.tsx
-index 8d2ba14..46689d0 100644
---- a/src/web/components/icons.tsx
-+++ b/src/web/components/icons.tsx
-@@ -12,6 +12,7 @@ import {
-   Plane as LucidePlane,
-   Scan as LucideScan,
-   Shuffle as LucideShuffle,
-+  Smartphone as LucideSmartphone,
-   Users as LucideUsers,
-   Utensils as LucideUtensils,
-   Webhook as LucideWebhook,
-@@ -418,6 +419,7 @@ export const Moon = lucideIcon(LucideMoon);
- export const Plane = lucideIcon(LucidePlane);
- export const Scan = lucideIcon(LucideScan);
- export const Shuffle = lucideIcon(LucideShuffle);
-+export const Smartphone = lucideIcon(LucideSmartphone);
- export const Users = lucideIcon(LucideUsers);
- export const Utensils = lucideIcon(LucideUtensils);
- export const Webhook = lucideIcon(LucideWebhook);
 diff --git a/src/web/components/page-title.tsx b/src/web/components/page-title.tsx
-index 6887955..630d764 100644
+index 7a08b45d..6896370c 100644
 --- a/src/web/components/page-title.tsx
 +++ b/src/web/components/page-title.tsx
-@@ -2,6 +2,7 @@ import { sidebarItems } from '../lib/navigation';
+@@ -4,6 +4,7 @@ import './page-title.css';
  
  const subtitles: Record<string, string> = {
    '/tasks': 'Every schedule in one place.',
 +  '/devices': 'Pair your Nod Gadget, find it, and see who it talks to.',
  };
  
- export function PageHeader({ path }: { path: string }) {
+ export const pagesWithOwnHeader = new Set(['/artifacts', '/apps', '/channels']);
 diff --git a/src/web/lib/navigation.ts b/src/web/lib/navigation.ts
-index 35453da..7766228 100644
+index a8362be5..539d865c 100644
 --- a/src/web/lib/navigation.ts
 +++ b/src/web/lib/navigation.ts
 @@ -3,6 +3,7 @@ export const sidebarItems = [
@@ -1912,7 +1875,7 @@ index 35453da..7766228 100644
    { path: '/vault', label: 'Vault', key: '6' },
 diff --git a/src/web/pages/devices.css b/src/web/pages/devices.css
 new file mode 100644
-index 0000000..5b3fb79
+index 00000000..5b3fb798
 --- /dev/null
 +++ b/src/web/pages/devices.css
 @@ -0,0 +1,404 @@
@@ -2322,7 +2285,7 @@ index 0000000..5b3fb79
 +}
 diff --git a/src/web/pages/devices.tsx b/src/web/pages/devices.tsx
 new file mode 100644
-index 0000000..f5bb6c2
+index 00000000..849c47a3
 --- /dev/null
 +++ b/src/web/pages/devices.tsx
 @@ -0,0 +1,380 @@
@@ -2334,8 +2297,8 @@ index 0000000..f5bb6c2
 +// title rendered by PageHeader); devices.css only styles what's unique
 +// to this page, with the same tokens as Channels/Apps.
 +import { useCallback, useEffect, useRef, useState } from 'react';
-+import { Button, Loading, Notice } from '../components/ui';
-+import { MapPin, Shuffle, Smartphone } from '../components/icons';
++import { Button, Loading, Notice } from '../ui/ui';
++import { MapPin, Shuffle, Smartphone } from '../ui/icons';
 +import './devices.css';
 +
 +interface GadgetDevice {
@@ -2706,11 +2669,48 @@ index 0000000..f5bb6c2
 +    </div>
 +  );
 +}
+diff --git a/src/web/ui/common-icons.ts b/src/web/ui/common-icons.ts
+index b76978c3..d7df3f08 100644
+--- a/src/web/ui/common-icons.ts
++++ b/src/web/ui/common-icons.ts
+@@ -10,6 +10,7 @@ import {
+   Presentation as LucidePresentation,
+   Repeat as LucideRepeat,
+   Route as LucideRoute,
++  Smartphone as LucideSmartphone,
+ } from 'lucide-react';
+ import * as drawings from './icon-drawings';
+ import { n8nIcon, lucideIcon } from './core-icons';
+@@ -78,3 +79,4 @@ export const Pause = lucideIcon(LucidePause);
+ export const Presentation = lucideIcon(LucidePresentation);
+ export const Repeat = lucideIcon(LucideRepeat);
+ export const Route = lucideIcon(LucideRoute);
++export const Smartphone = lucideIcon(LucideSmartphone);
+diff --git a/src/web/ui/icons.tsx b/src/web/ui/icons.tsx
+index f0af5af7..45132c82 100644
+--- a/src/web/ui/icons.tsx
++++ b/src/web/ui/icons.tsx
+@@ -12,6 +12,7 @@ import {
+   Plane as LucidePlane,
+   Scan as LucideScan,
+   Shuffle as LucideShuffle,
++  Smartphone as LucideSmartphone,
+   Users as LucideUsers,
+   Utensils as LucideUtensils,
+   Webhook as LucideWebhook,
+@@ -422,6 +423,7 @@ export const Moon = lucideIcon(LucideMoon);
+ export const Plane = lucideIcon(LucidePlane);
+ export const Scan = lucideIcon(LucideScan);
+ export const Shuffle = lucideIcon(LucideShuffle);
++export const Smartphone = lucideIcon(LucideSmartphone);
+ export const Users = lucideIcon(LucideUsers);
+ export const Utensils = lucideIcon(LucideUtensils);
+ export const Webhook = lucideIcon(LucideWebhook);
 diff --git a/src/web/workspace.tsx b/src/web/workspace.tsx
-index fc52f2a..dfe6968 100644
+index decf4057..57bb8efe 100644
 --- a/src/web/workspace.tsx
 +++ b/src/web/workspace.tsx
-@@ -77,6 +77,7 @@ const PreparedWork = lazy(() =>
+@@ -40,6 +40,7 @@ const PreparedWork = lazy(() =>
    import('./pages/prepared').then((m) => ({ default: m.PreparedWork })),
  );
  const MeetNods = lazy(() => import('./components/meet-nods'));
@@ -2718,7 +2718,7 @@ index fc52f2a..dfe6968 100644
  
  function useSavedDateFormat() {
    const { data } = usePageData<AccountPreferences>('/api/preferences');
-@@ -437,6 +438,7 @@ export default function WorkspaceView({
+@@ -400,6 +401,7 @@ export default function WorkspaceView({
                      <Apps key={ownerId} configuration={state?.configuration} onAsk={askInChat} />
                    )}
                    {path === '/channels' && <Channels />}
@@ -2728,7 +2728,7 @@ index fc52f2a..dfe6968 100644
                      <Scheduled
 diff --git a/tests/gadget-access.test.ts b/tests/gadget-access.test.ts
 new file mode 100644
-index 0000000..93a2b17
+index 00000000..93a2b175
 --- /dev/null
 +++ b/tests/gadget-access.test.ts
 @@ -0,0 +1,46 @@
@@ -2780,7 +2780,7 @@ index 0000000..93a2b17
 +});
 diff --git a/tests/gadget-audio.test.ts b/tests/gadget-audio.test.ts
 new file mode 100644
-index 0000000..eb905aa
+index 00000000..eb905aaa
 --- /dev/null
 +++ b/tests/gadget-audio.test.ts
 @@ -0,0 +1,30 @@
@@ -2816,7 +2816,7 @@ index 0000000..eb905aa
 +});
 diff --git a/tests/gadget-text.test.ts b/tests/gadget-text.test.ts
 new file mode 100644
-index 0000000..6c6483a
+index 00000000..6c6483a0
 --- /dev/null
 +++ b/tests/gadget-text.test.ts
 @@ -0,0 +1,57 @@
@@ -2878,10 +2878,10 @@ index 0000000..6c6483a
 +  assert.equal(gadgetTasks(many, [], [], 'UTC').length, 16);
 +});
 diff --git a/vite.config.ts b/vite.config.ts
-index 6519b25..3666e8c 100644
+index f9c07d2a..36c2ede5 100644
 --- a/vite.config.ts
 +++ b/vite.config.ts
-@@ -144,7 +144,8 @@ function startupAssets(): Plugin {
+@@ -145,7 +145,8 @@ function startupAssets(): Plugin {
        for (const file of analytics.dynamicImports) files.add(file);
        for (const file of Object.keys(bundle))
          if (/^assets\/survey-card-/.test(file)) files.add(file);
