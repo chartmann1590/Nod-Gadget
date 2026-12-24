@@ -87,10 +87,12 @@ class _AdBarState extends State<AdBar> {
   Future<void> _load() async {
     if (!Ads._supported) return;
     final attempt = ++_attempt;
-    if (!await Ads.ready() || attempt != _attempt) return;
     final size = await AdSize.getLargeAnchoredAdaptiveBannerAdSize(_width);
     if (size == null || attempt != _attempt) return;
     setState(() => _size = size);
+    final allowed = await Ads.ready();
+    if (attempt != _attempt) return;
+    if (!allowed) return setState(() => _size = null);
     await BannerAd(
       adUnitId: _unit,
       size: size,
@@ -108,13 +110,13 @@ class _AdBarState extends State<AdBar> {
     ).load();
   }
 
+  // At once, not after the next frame: in the background there is none.
   void _drop() {
     _attempt++;
     final old = _ad;
     if (old == null) return;
-    if (mounted) setState(() => _ad = null);
-    // Once it is off the screen.
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    setState(() => _ad = null);
+    old.dispose();
   }
 
   @override
