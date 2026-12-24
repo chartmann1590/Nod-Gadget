@@ -1,0 +1,33 @@
+bridge/data.json
+bridge/node_modules/
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/dependencies.lock
+*.log
+.DS_Store
+
+# Private: secrets and local ops notes. Never publish.
+firmware/main/nod_secrets.h
+firmware/ng-*
+PROGRESS.md
+docs/HANDOFF.md
+docs/REMOTE-ACCESS.md
+docs/*.png
+firmware/FLASH-READY.txt
+nod-server/*
+!nod-server/src/
+nod-server/src/*
+!nod-server/src/server/
+!nod-server/src/web/
+nod-server/src/server/*
+!nod-server/src/server/gadget.ts
+nod-server/src/web/*
+!nod-server/src/web/pages/
+
+# Build output and captures (firmware binaries contain the Wi-Fi password)
+firmware/build*/
+firmware/*.bin
+firmware/*.txt
+.serena/

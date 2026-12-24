@@ -1,0 +1,322 @@
+/* Devices page — built on the shared secondary-page shell
+   (content-page + secondary-page in secondary-pages.css / styles.css).
+   Everything here uses the same tokens as Channels and Apps:
+   raised surfaces, quiet secondary borders, dialog-radius cards,
+   brand-pink accent, tertiary small-caps group headings. */
+
+.devices-page {
+  container-type: inline-size;
+}
+
+/* ---------- Pairing card ---------- */
+
+.devices-pair {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 24px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--dialog-radius);
+  background: var(--color-bg-raised);
+}
+
+.devices-pair-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.devices-pair-copy {
+  flex: 1;
+  min-width: 220px;
+}
+
+.devices-pair-copy h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.devices-pair-copy p {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+.devices-code-block {
+  flex-basis: 100%;
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border-secondary);
+  text-align: center;
+}
+
+.devices-code-label {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+.devices-code {
+  margin: 8px 0 16px;
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.22em;
+  /* Keep the digits centred despite the trailing letter-spacing. */
+  text-indent: 0.22em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.devices-steps {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  counter-reset: devices-step;
+  text-align: left;
+}
+
+.devices-steps li {
+  counter-increment: devices-step;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+.devices-steps li::before {
+  content: counter(devices-step);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateY(5px);
+}
+
+.devices-code-note {
+  margin: 16px 0 8px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+/* ---------- Groups (matches .channels-group / .apps-group) ---------- */
+
+.devices-group {
+  margin-top: 40px;
+}
+
+.devices-group > h2 {
+  margin: 0 0 16px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.devices-note {
+  margin: 16px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+/* ---------- Device cards ---------- */
+
+.devices-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.devices-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--dialog-radius);
+  background: var(--color-bg-raised);
+}
+
+.devices-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--card-radius);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.devices-card-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.devices-card-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.devices-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--control);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.devices-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-tertiary);
+}
+
+.devices-status.is-online {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.devices-status.is-online .devices-dot {
+  background: var(--success);
+}
+
+.devices-card-meta {
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+.devices-card-meta strong {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+/* ---------- Empty state ---------- */
+
+.devices-empty {
+  padding: 48px 16px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--dialog-radius);
+  background: var(--color-bg-raised);
+}
+
+.devices-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---------- Agents grid ---------- */
+
+.devices-agents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.devices-agent {
+  padding: 20px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--dialog-radius);
+  background: var(--color-bg-raised);
+}
+
+.devices-agent-avatar {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.devices-agent-auto {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.devices-agent-emoji {
+  background: var(--color-bg-subtle);
+  font-size: 26px;
+}
+
+.devices-agent-name {
+  margin: 12px 0 0;
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.devices-agent-job {
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 540px) {
+  .devices-pair {
+    padding: 20px;
+  }
+
+  .devices-code {
+    font-size: 44px;
+  }
+
+  .devices-card {
+    padding: 16px 20px;
+    flex-wrap: wrap;
+  }
+
+  .devices-agents-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}

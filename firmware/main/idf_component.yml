@@ -1,0 +1,17 @@
+## Nod Gadget firmware dependencies (ESP-IDF component manager)
+## Display/touch/audio are driven directly with the classic stable IDF
+## driver components below (the same ones Waveshare's BSP wraps). An
+## official BSP for this exact board DOES exist on the registry
+## (waveshare/esp32_s3_touch_amoled_1_75c, from Waveshare's
+## Waveshare-ESP32-components repo); the firmware's pins and chip split
+## were verified line-by-line against it on 2026-12-23 — see
+## docs/PIN-CHECK.md. Switching the app onto the BSP itself would be a
+## rewrite (it pulls in esp_lv_adapter/esp_board_manager), so it was
+## deliberately not done for the pin check.
+dependencies:
+  idf: ">=5.5"
+  lvgl/lvgl: "^9.2.0"
+  espressif/esp_lvgl_port: "^2.7.0"
+  espressif/esp_lcd_co5300: "*"
+  waveshare/esp_lcd_touch_cst9217: "*"
+  espressif/esp_codec_dev: "~1.5.0"

@@ -1,0 +1,1 @@
+{"description":"Standalone device bridge for the Nod Gadget (Waveshare ESP32-S3-Touch-AMOLED-1.75C). The same protocol is implemented inside Nod in nod-server/ for production.","engines":{"node":">=20"},"name":"nod-gadget-bridge","private":true,"scripts":{"start":"node src/server.js","test":"node --test test/"},"type":"module","version":"0.1.0"}
