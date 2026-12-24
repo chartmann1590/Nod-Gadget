@@ -258,10 +258,11 @@ async function agentList() {
   ];
 }
 
-// With auto-approve on (Settings > Approvals) Nod answers approvals itself
-// within seconds, so the gadget only hears about one that is still pending
-// after that. to_jsonb keeps this working on a Nod without the setting.
-const NEEDS_OWNER = `(a.created_at < now() - interval '20 seconds' OR NOT COALESCE(
+// With auto-approve on (Settings > Approvals) Nod answers approvals itself,
+// also those from gadget chats, and keeps trying while an earlier step of the
+// same task runs. So the gadget only asks about one that is stuck for long.
+// to_jsonb keeps this working on a Nod without that setting.
+const NEEDS_OWNER = `(a.created_at < now() - interval '10 minutes' OR NOT COALESCE(
   (SELECT (to_jsonb(p)->>'auto_approve')::boolean FROM preferences p WHERE p.owner_id = a.owner_id), false))`;
 
 type TurnState = 'running' | 'needs_approval' | 'done' | 'failed' | 'cancelled';

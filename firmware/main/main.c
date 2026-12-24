@@ -568,7 +568,7 @@ static void beep_task(void *arg)
 // "wifi NAME<tab>PASSWORD",
 // "card" (a made-up approval, until the next poll),
 // "shot" (a BMP of the screen, raw bytes after a "BMP <size>" line).
-#if CONFIG_NOD_TEST_CONSOLE
+#if CONFIG_NOD_USB_CONTROL
 static void console_task(void *arg)
 {
     char line[160];
@@ -681,7 +681,7 @@ void app_main(void)
     ble_start(on_event);
     show_start();
 
-#if CONFIG_NOD_TEST_CONSOLE
+#if CONFIG_NOD_USB_CONTROL
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 2048, .rx_buffer_size = 256};
     if (usb_serial_jtag_driver_install(&usb) == ESP_OK) xTaskCreateWithCaps(console_task, "console", 4096, NULL, 2, NULL, MALLOC_CAP_SPIRAM);
 #endif

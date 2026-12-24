@@ -1,9 +1,9 @@
 menu "Nod Gadget"
-    config NOD_TEST_CONSOLE
-        bool "Test commands over USB"
-        default n
+    config NOD_USB_CONTROL
+        bool "Control over USB"
+        default y
         help
-            Lets a computer on the USB port press the screen, ask questions and
-            take pictures of it. Anyone with a cable could then use the gadget,
-            so leave it off in firmware that is used for real.
+            Lets a computer on the USB port press the screen, ask questions, add
+            Wi-Fi and take pictures of the screen. Anyone with a cable can then
+            use the gadget; switch it off if that matters to you.
 endmenu

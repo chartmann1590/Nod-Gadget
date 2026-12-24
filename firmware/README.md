@@ -37,4 +37,7 @@ cable. Flashing cannot break the board for good: that way always works.
 The version is `NOD_FIRMWARE_VERSION` in `main/nod_api.h`. A release is a git tag
 with the same number, such as `v1.1.0`; GitHub then builds and publishes it.
 
-Tests and problems can be watched over USB at 115200 baud.
+The gadget can be controlled over USB at 115200 baud, one command a line: `wake`,
+`lock`, `tap X Y`, `hold X Y MS`, `ask TEXT`, `shot`, `info`, `power`, and
+`wifi NAME<tab>PASSWORD`. Its log comes out there too. To build without this, switch
+off **Nod Gadget > Control over USB** in `idf.py menuconfig`.
