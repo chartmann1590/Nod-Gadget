@@ -12,7 +12,7 @@ description: Put the Nod Gadget firmware on a Waveshare ESP32-S3-Touch-AMOLED-1.
       <li>Press Install and choose the USB JTAG/serial device.</li>
       <li>When it is done, scan the code on the gadget's screen with your phone. Then enter your Wi-Fi, your Nod address and a pairing code.</li>
     </ol>
-    <esp-web-install-button manifest="manifest.json">
+    <esp-web-install-button manifest="manifest.json" style="display:block;margin-top:1.5rem">
       <button class="button" slot="activate">Install version {version}</button>
       <span slot="unsupported"><p class="box">This browser cannot use USB devices. Open this page in Chrome or Edge on a computer.</p></span>
       <span slot="not-allowed"><p class="box">This page has to be opened over https to use USB devices.</p></span>
