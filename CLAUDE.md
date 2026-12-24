@@ -13,9 +13,10 @@ A push-to-talk remote for Nod, a self-hosted assistant server, on a Waveshare ES
 - `firmware/`: ESP-IDF v5.5.7 project (C, LVGL 9, NimBLE).
 - `app/`: phone app (Flutter, Android and iPhone). Settings, firmware updates and internet for the gadget over Bluetooth.
 - `nod-server/`: the add-on for a Nod source tree. `add-gadget.sh` applies `nod-gadget.patch` and downloads the phone apps; `src/` mirrors the add-on's main files for reading. Editing here deploys nothing. After changing the add-on in a Nod tree, regenerate the patch and the mirror together.
-- `web/`: the website and browser installer on GitHub Pages. `python web/build.py OUT` (needs `markdown`) builds it from `web/pages/`, and the guide from `docs/SETUP.md`; it fails on broken internal links. Serve OUT's parent with OUT named `Nod-Gadget`. Keep `privacy.md` true when the app, firmware or add-on starts storing or sending something new.
+- `web/`: the website and browser installer on GitHub Pages. `python web/build.py OUT` (needs `markdown`) builds it from `web/pages/`, the tutorials from `web/pages/tutorials/`, and the guide from `docs/SETUP.md`; it fails on broken internal links. Serve OUT's parent with OUT named `Nod-Gadget`. Keep `privacy.md` and `privacy-play.md` (the Google Play app) true when the app, firmware or add-on starts storing or sending something new.
 - `bridge/`: superseded standalone backend; protocol reference and tests only.
-- `tools/`: generate the avatars and app icons (need Pillow). Don't hand-edit `firmware/main/assets/avatar_*.c`.
+- Branch `play` (on the owner's PC also the worktree `H:\Nod-Gadget-play`): the Google Play version of the phone app, with ads and an in-app guide. Merge `main` into it, never the other way; read its `play/RELEASE.md` first.
+- `tools/`: generate the avatars and app icons (need Pillow), and the tutorial pictures (`tutorial_art.py`, needs Chrome). Don't hand-edit `firmware/main/assets/avatar_*.c`.
 
 `docs/SETUP.md` is the user guide. On the owner's PC, `docs/HANDOFF.md` and `PROGRESS.md` hold private operations notes and history; parts are older than the current firmware.
 
