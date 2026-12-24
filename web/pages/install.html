@@ -1,0 +1,34 @@
+title: Install Nod Gadget from your browser
+description: Put the Nod Gadget firmware on a Waveshare ESP32-S3-Touch-AMOLED-1.75C over USB with Chrome or Edge. No tools to download.
+---
+<div class="wrap page">
+  {crumbs}
+  <h1>Install the firmware</h1>
+  <p class="lead">This puts Nod Gadget on a Waveshare ESP32-S3-Touch-AMOLED-1.75C, straight from your browser.</p>
+  <div class="prose" style="max-width:46rem;margin-top:3rem">
+    <!-- released -->
+    <ol>
+      <li>Use Chrome or Edge on a computer, and plug the gadget in with a USB data cable. Many cables only charge.</li>
+      <li>Press Install and choose the USB JTAG/serial device.</li>
+      <li>When it is done, scan the code on the gadget's screen with your phone. Then enter your Wi-Fi, your Nod address and a pairing code.</li>
+    </ol>
+    <esp-web-install-button manifest="manifest.json">
+      <button class="button" slot="activate">Install version {version}</button>
+      <span slot="unsupported"><p class="box">This browser cannot use USB devices. Open this page in Chrome or Edge on a computer.</p></span>
+      <span slot="not-allowed"><p class="box">This page has to be opened over https to use USB devices.</p></span>
+    </esp-web-install-button>
+    <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+    <h2>Updating</h2>
+    <p>Install again and leave "Erase device" unticked. The gadget keeps its settings and stays paired. You can also update it from the phone app.</p>
+    <!-- /released -->
+    <!-- unreleased -->
+    <div class="box">
+      <h2 style="margin:0">The first public version is not out yet</h2>
+      <p style="margin-top:1rem">The Install button appears here as soon as it is. Until then you can <a href="{repo}/blob/main/firmware/README.md">build the firmware yourself</a>, or <a href="{base}guide/">prepare your Nod server</a> with the guide.</p>
+    </div>
+    <!-- /unreleased -->
+    <h2>Check your board first</h2>
+    <p>Only the 1.75<strong>C</strong> works. Other boards, including the 1.75 without the C, are wired differently.</p>
+    <p>Your Nod server also needs the gadget add-on. <a href="{base}guide/#2-add-the-gadget-to-nod">See how to add it.</a></p>
+  </div>
+</div>

@@ -68,7 +68,7 @@ STEP 4: CHECK, AND SHOW ME THE RESULTS
 STEP 5: HAND OVER
 Tell me in simple words:
 - my gadget address
-- how to install the firmware: open https://chartmann1590.github.io/Nod-Gadget/
+- how to install the firmware: open https://chartmann1590.github.io/Nod-Gadget/install/
   in Chrome or Edge, plug the gadget in, press Install
 - how to connect: scan the code on the gadget's screen, choose my Wi-Fi, enter
   the address and the six digits from Devices > Add device in Nod

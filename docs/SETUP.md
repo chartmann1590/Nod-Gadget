@@ -155,7 +155,7 @@ version, or your own changes, can touch the same lines. Then:
 
 ## 3. Install the firmware
 
-1. On a computer, open <https://chartmann1590.github.io/Nod-Gadget/> in Chrome
+1. On a computer, open <https://chartmann1590.github.io/Nod-Gadget/install/> in Chrome
    or Edge.
 2. Plug the gadget in, press **Install**, and choose **USB JTAG/serial**.
 3. Wait until it says that the installation is complete.

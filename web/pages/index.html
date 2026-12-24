@@ -1,0 +1,135 @@
+title: Nod Gadget: a pocket voice remote for your Nod server
+description: Hold the button, talk, let go. Nod Gadget is firmware and a phone app that turn a round ESP32-S3 touch display into a push-to-talk remote for self-hosted Nod.
+---
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1><span>Hold.</span> <span>Talk.</span> <span>Let go.</span></h1>
+      <p class="lead">Nod Gadget is a pocket voice remote for Nod, the personal assistant that runs on your own server. Ask out loud, and the answer comes back on a small round screen and through its speaker.</p>
+      <div class="actions">
+        <a class="button" href="{base}guide/">Set up your gadget</a>
+        <a class="button quiet" href="{repo}">See the source</a>
+      </div>
+      <p class="note">Free to use. You bring the display and a self-hosted Nod server.</p>
+    </div>
+    <div>
+      <div class="gadget">
+        <div class="body"></div>
+        <div class="screen" id="screen" data-state="home">
+          <div class="face home">
+            <div class="clock" id="clock">9:36</div>
+            <div class="small" id="date">Wed, Dec 23</div>
+            <div class="who"><img src="{base}assets/nod.webp" alt="" width="96" height="96"><div><span>Talking to</span>Nod</div></div>
+            <button class="hold" id="hold" type="button">Hold to talk</button>
+          </div>
+          <div class="face listen" aria-hidden="true">Listening</div>
+          <div class="face talk">
+            <img src="{base}assets/nod.webp" alt="" width="96" height="96">
+            <div aria-live="polite"><div class="state" id="state"></div><div class="words" id="words"></div></div>
+            <button class="again" id="again" type="button">Home</button>
+          </div>
+        </div>
+      </div>
+      <p class="try" id="try">Try it: hold the button on the screen. This is a demo with example answers, and it does not use your microphone.</p>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="intro">
+      <h2>One button, one conversation</h2>
+      <p>There is no wake word and nothing to unlock. The gadget records only while you hold it down.</p>
+    </div>
+    <ol class="steps">
+      <li><div class="round"><img src="{base}assets/screen-home.webp" alt="The gadget's home screen: the time, who you are talking to, and a pink Hold to talk button" width="466" height="466" loading="lazy"></div>
+        <div><h3>Hold the top button</h3><p>Or the button on the screen. Say what you need, the way you would say it to a person.</p></div></li>
+      <li><div class="round"><div class="face listen" aria-hidden="true">Listening</div></div>
+        <div><h3>Let go to send</h3><p>Your words show up on the screen, so you can see what Nod understood.</p></div></li>
+      <li><div class="round"><img src="{base}assets/screen-reply.webp" alt="The gadget showing a written answer from Nod about the moon" width="466" height="466" loading="lazy"></div>
+        <div><h3>Listen, or read along</h3><p>Nod reads the answer out loud. Longer jobs keep running on your server, and the gadget waits for the result.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="flush">
+  <div class="wrap split">
+    <div class="intro">
+      <h2>Small, but it does the whole job</h2>
+      <p>It is a remote for the Nod you already run, with your bots, your tasks and your rules.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>Talk to any of your bots</dt><dd>Pick one on the screen, or leave it on Auto and let Nod decide who answers.</dd></div>
+      <div><dt>Say yes or no from your pocket</dt><dd>When Nod needs permission, the gadget shows what it wants to do. Approve or deny it there. If you use auto-approve in Nod, the gadget follows it.</dd></div>
+      <div><dt>Look at your tasks</dt><dd>See what Nod is working on and what is done.</dd></div>
+      <div><dt>Stays quiet in a pocket</dt><dd>In pocket mode the touch screen is off until you press the top button.</dd></div>
+      <div><dt>Rings when it is lost</dt><dd>Make it ring from Nod or from the phone app.</dd></div>
+      <div><dt>Talks to your server only</dt><dd>No account with us and no cloud in between. Each gadget has its own key, and you can cancel it in Nod.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="raised" id="buttons">
+  <div class="wrap split">
+    <div class="intro">
+      <h2>Two real buttons</h2>
+      <p>You can use it without looking. Volume, brightness, Wi-Fi and the rest are in Settings on the screen.</p>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Button</th><th scope="col">Press</th><th scope="col">Hold</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Top</th><td>Screen on</td><td>Talk, and let go to send</td></tr>
+        <tr><th scope="row">Bottom</th><td>Screen off</td><td>Power off, even if something hangs</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="app">
+  <div class="wrap app">
+    <div>
+      <div class="intro">
+        <h2>Out of Wi-Fi? Your phone steps in</h2>
+        <p>The phone app for Android and iPhone is optional. It lends the gadget your phone's internet over Bluetooth, so you do not need a hotspot.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Change its settings</dt><dd>Volume, brightness, Wi-Fi and who it talks to, from your phone.</dd></div>
+        <div><dt>Update it over Bluetooth</dt><dd>The app checks that new firmware is complete and made for this gadget before it sends it.</dd></div>
+        <div><dt>Find where you left it</dt><dd>If you switch it on, the app saves where your phone was when it lost the gadget. The place stays on your phone.</dd></div>
+        <div><dt>Your messages stay closed</dt><dd>With an https address, the app only passes on encrypted data. It cannot read what you say.</dd></div>
+      </dl>
+    </div>
+    <div class="phones">
+      <img src="{base}assets/app-home.webp" alt="The phone app showing a connected gadget with its battery, volume and brightness" width="824" height="1720" loading="lazy">
+      <img src="{base}assets/app-lost.webp" alt="The phone app showing the last known location of a gadget that is out of reach" width="824" height="1720" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section class="raised" id="setup">
+  <div class="wrap">
+    <div class="intro">
+      <h2>From a bare board to talking</h2>
+      <p>No programming needed. You need a Waveshare ESP32-S3-Touch-AMOLED-1.75C, a USB data cable, 2.4 GHz Wi-Fi, and a Nod server that runs from its source code with a voice provider set up.</p>
+    </div>
+    <ol class="path">
+      <li><h3>Give Nod an address</h3><p>One the gadget can reach from anywhere. The guide shows two free ways.</p></li>
+      <li><h3>Add the gadget to Nod</h3><p>One script adds a Devices page to your server. It can be undone.</p></li>
+      <li><h3>Install the firmware</h3><p>Plug the gadget into a computer and install from your browser.</p></li>
+      <li><h3>Scan and pair</h3><p>Scan the code on its screen, choose your Wi-Fi, and type six digits.</p></li>
+    </ol>
+    <p class="more"><a href="{base}guide/">Read the setup guide</a> or <a href="{repo}/blob/main/docs/AI-SETUP-PROMPT.md">let an AI agent set it up</a>.</p>
+  </div>
+</section>
+
+<section class="faq" id="faq">
+  <div class="wrap split">
+    <div class="intro"><h2>Before you start</h2><p>The questions people ask first. There are more on the <a href="{base}faq/">FAQ page</a>.</p></div>
+    <div>{faq_short}</div>
+  </div>
+</section>
+
+<section class="end">
+  <div class="wrap"><h2>Your assistant is already running. Put it in your pocket.</h2><a class="button" href="{base}guide/">Set up your gadget</a></div>
+</section>
+<script src="{base}assets/demo.js" type="module"></script>

@@ -1,7 +1,7 @@
 name: Build
 
-# Every push builds. A version tag (v1.2.3) also publishes a release and the
-# installer page on GitHub Pages. Nothing in them is private.
+# Every push builds. A version tag (v1.2.3) also publishes a release, and the
+# website with the new firmware (site.yml). Nothing in them is private.
 #
 # Secrets, for signing the Android app: ANDROID_KEYSTORE (the .jks file in
 # base64) and ANDROID_KEYSTORE_PASSWORD. The key's alias is nod-gadget.
@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['web/**', 'docs/**', '**.md', '.github/workflows/site.yml']
   pull_request:
 
 permissions:
@@ -26,20 +27,18 @@ jobs:
           path: firmware
       - name: Collect files
         run: |
-          mkdir -p site/firmware
-          cp firmware/build/bootloader/bootloader.bin site/firmware/
-          cp firmware/build/partition_table/partition-table.bin site/firmware/
-          cp firmware/build/nod_gadget.bin site/firmware/
-          cp firmware/build/ota_data_initial.bin site/firmware/
-          cp web/index.html site/
+          mkdir -p site
+          cp firmware/build/bootloader/bootloader.bin site/
+          cp firmware/build/partition_table/partition-table.bin site/
+          cp firmware/build/nod_gadget.bin site/
+          cp firmware/build/ota_data_initial.bin site/
           version=$(sed -n 's/.*NOD_FIRMWARE_VERSION "\(.*\)".*/\1/p' firmware/main/nod_api.h)
-          sed "s/VERSION/$version/" web/manifest.json > site/manifest.json
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "Tag $GITHUB_REF_NAME does not match firmware version $version"; exit 1
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: site
+          name: firmware
           path: site
 
   app:
@@ -111,15 +110,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: site
+          name: firmware
           path: site
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -130,9 +124,12 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" site/firmware/*.bin nod-gadget.apk nod-gadget.ipa version.json --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        with:
-          path: site
-      - id: pages
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        run: gh release create "$GITHUB_REF_NAME" site/*.bin nod-gadget.apk nod-gadget.ipa version.json --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  site:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml

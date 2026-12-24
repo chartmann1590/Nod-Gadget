@@ -1,5 +1,7 @@
 # Nod Gadget
 
+**[Website](https://chartmann1590.github.io/Nod-Gadget/)** | [Setup guide](https://chartmann1590.github.io/Nod-Gadget/guide/) | [FAQ](https://chartmann1590.github.io/Nod-Gadget/faq/)
+
 A pocket voice remote for your own [Nod](https://github.com/n8n-io/nod)
 server. Hold the top button, talk, let go. Nod's answer appears on the round
 screen and is read out loud.
@@ -36,7 +38,7 @@ sh Nod-Gadget/nod-server/add-gadget.sh ~/nod https://nod.example.com
 
 ### 3. Install the firmware
 
-Open **[the installer page](https://chartmann1590.github.io/Nod-Gadget/)** in
+Open **[the installer page](https://chartmann1590.github.io/Nod-Gadget/install/)** in
 Chrome or Edge on a computer, plug the gadget in, and press Install.
 
 ### 4. Connect it
@@ -75,8 +77,8 @@ app cannot read your messages. See
 | `firmware/` | The gadget: ESP-IDF 5.5.7, C, LVGL 9. See [firmware/README.md](firmware/README.md) |
 | `app/` | The phone app: Flutter |
 | `nod-server/` | The add-on for Nod: a patch and its installer |
-| `web/` | The installer page |
+| `web/` | The website with the installer: `python web/build.py OUT` |
 | `bridge/` | The original stand-alone test server for the protocol, kept as a reference |
 
 Pushing a tag such as `v1.0.0` builds the firmware and app, publishes them as a
-release, and updates the installer page.
+release, and updates the website, which every push to `web/` or the guide does too.

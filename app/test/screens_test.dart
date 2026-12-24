@@ -10,8 +10,10 @@ import 'package:nod_gadget/main.dart';
 import 'package:nod_gadget/place.dart';
 import 'package:nod_gadget/setup.dart';
 
+const _sharp = int.fromEnvironment('sharp', defaultValue: 1) * 1.0; // 3 for pictures on the website
+
 final sample = GadgetState({
-  'firmware': '1.0.0', 'battery': 86, 'charging': true, 'millivolts': 4002, 'via': 'phone', 'online': true,
+  'firmware': '1.1.1', 'battery': 86, 'charging': true, 'millivolts': 4002, 'via': 'phone', 'online': true,
   'paired': true, 'server': 'https://gadget.example.com', 'ssid': 'Home', 'rssi': -47, 'ip': '192.168.1.20',
   'saved': ['Home', 'Workshop'], 'seen': ['Home', 'Cafe', 'A neighbour with a really quite long network name'],
   'agent': 'auto', 'agents': [{'id': 'b', 'name': 'Homelab', 'job': 'Looks after servers'}],
@@ -90,8 +92,8 @@ void main() {
     ]) {
       testWidgets('$name fits: $variant', (tester) async {
         tester.view
-          ..physicalSize = Size(width, 1500)
-          ..devicePixelRatio = 1;
+          ..physicalSize = Size(width, 1500) * _sharp
+          ..devicePixelRatio = _sharp;
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearAllTestValues);

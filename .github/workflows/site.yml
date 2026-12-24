@@ -1,0 +1,54 @@
+name: Website
+
+# Publishes web/ and the guide on GitHub Pages, with the firmware of the latest
+# release for the install page. Runs for changes to them and after a release.
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'docs/SETUP.md', '.github/workflows/site.yml']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: website
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the sitemap has the date of each page's last change
+      - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q markdown==3.10
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+          if [ -n "$tag" ]; then
+            gh release download "$tag" --pattern '*.bin' --dir "$RUNNER_TEMP/firmware"
+            "$RUNNER_TEMP/venv/bin/python" web/build.py site "$RUNNER_TEMP/firmware" "${tag#v}"
+          else
+            "$RUNNER_TEMP/venv/bin/python" web/build.py site
+          fi
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      # Bing, DuckDuckGo, Yandex and others. Google reads the sitemap instead.
+      - name: Tell search engines
+        continue-on-error: true
+        run: |
+          key=$(basename site/*.txt .txt)
+          url=https://chartmann1590.github.io/Nod-Gadget/
+          sed -n 's/.*<loc>\(.*\)<\/loc>.*/\1/p' site/sitemap.xml | jq -Rn --arg key "$key" --arg at "$url$key.txt" \
+            '{host: "chartmann1590.github.io", key: $key, keyLocation: $at, urlList: [inputs]}' |
+            curl -sS --fail-with-body -H 'Content-Type: application/json' -d @- https://api.indexnow.org/indexnow
