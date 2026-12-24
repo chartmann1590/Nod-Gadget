@@ -59,8 +59,10 @@ jobs:
             '{artifact_id: $id, pages_build_version: $version, oidc_token: $token}' |
             gh api "repos/$GITHUB_REPOSITORY/pages/deployments" --input - > deployment.json
           echo "page_url=$(jq -r .page_url deployment.json)" >> "$GITHUB_OUTPUT"
+          jq 'del(.preview_url)' deployment.json
+          id=$(jq -r '.id // .status_url | tostring | sub(".*/deployments/"; "") | sub("/status$"; "")' deployment.json)
           for _ in $(seq 60); do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$version" --jq .status)
+            status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$id" --jq .status)
             echo "$status"
             case "$status" in
               succeed) exit 0 ;;
