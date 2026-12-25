@@ -243,6 +243,18 @@ the phone was at that moment and shows it with a button for the map. The phone
 notices the loss up to half a minute late, and Bluetooth reaches a few rooms, so
 look around that spot. The location stays on your phone.
 
+**Show me the way** in the app helps you look:
+
+- In Bluetooth reach, a ring fills up as you get closer. To see a direction, hold
+  the phone flat against your chest and turn around once, slowly. Your body blocks
+  the signal from behind, so the app can tell which side it is strongest on.
+  Walls reflect the signal, so the arrow is a good guess and not exact.
+- Out of reach, an arrow leads to the saved location and shows how far it is.
+
+To save its battery, the gadget asks Nod for news only every 45 seconds once its
+screen has been off for five minutes. **Find Me** in Nod can take that long to
+start. **Ring my gadget** in the app rings within seconds.
+
 Good to know:
 
 - Only phones that were paired with the PIN can connect, and new phones only

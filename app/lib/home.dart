@@ -13,6 +13,7 @@ import 'gadget.dart';
 import 'guide.dart';
 import 'link.dart' show GadgetError;
 import 'place.dart';
+import 'seek.dart';
 import 'setup.dart';
 
 String _size(int bytes) => bytes < 1 << 20 ? '${(bytes / 1024).ceil()} KB' : '${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
@@ -102,9 +103,17 @@ class HomePage extends StatelessWidget {
             icon: Icon(state.ringing ? Icons.notifications_off_outlined : Icons.notifications_active_outlined),
             label: Text(state.ringing ? 'Stop ringing' : 'Ring my gadget'),
           ),
+          const SizedBox(height: 12),
+        ],
+        if (here || gadget.place != null) ...[
+          OutlinedButton.icon(
+            onPressed: () => _open(context, SeekPage(gadget)),
+            icon: const Icon(Icons.explore_outlined),
+            label: const Text('Show me the way'),
+          ),
           const SizedBox(height: 20),
         ],
-        if (!here && gadget.place != null) _LastPlace(gadget.place!),
+        if (!here && gadget.place != null) LastPlaceCard(gadget.place!),
         Card(
           child: Column(
             children: [
@@ -298,8 +307,8 @@ class HomePage extends StatelessWidget {
 }
 
 /// Where the gadget was lost, while it is out of reach.
-class _LastPlace extends StatelessWidget {
-  const _LastPlace(this.place);
+class LastPlaceCard extends StatelessWidget {
+  const LastPlaceCard(this.place, {super.key});
   final Place place;
 
   @override

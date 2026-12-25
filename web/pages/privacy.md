@@ -34,7 +34,7 @@ It uses these permissions:
 | Permission | What for |
 |---|---|
 | Bluetooth | To find and connect to your gadget |
-| Location, optional | To save where your phone was when it lost the gadget. The app does not send this place anywhere. If you open it on a map, your map app gets it. |
+| Location, optional | To save where your phone was when it lost the gadget. While you have **Show me the way** open, also to lead you back to that place. The app does not send your location anywhere. If you open it on a map, your map app gets it. |
 | Notifications | To show if the gadget is connected, and to tell you about updates |
 | Running in the background | To keep the gadget online through your phone |
 | Local network, on iPhone | To reach a Nod server on your own network |

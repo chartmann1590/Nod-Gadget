@@ -6,6 +6,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let location = CLLocationManager()
+  private let compass = Compass()
 
   override func application(
     _ application: UIApplication,
@@ -16,6 +17,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    FlutterEventChannel(
+      name: "nod_gadget/heading", binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    ).setStreamHandler(compass)
     FlutterMethodChannel(
       name: "nod_gadget/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger()
     ).setMethodCallHandler { [weak self] call, result in
@@ -42,5 +46,33 @@ import UserNotifications
       content.sound = .default
       center.add(UNNotificationRequest(identifier: "update", content: content, trigger: nil))
     }
+  }
+}
+
+/// Which way the phone points, in degrees from north.
+class Compass: NSObject, FlutterStreamHandler, CLLocationManagerDelegate {
+  private let manager = CLLocationManager()
+  private var sink: FlutterEventSink?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    guard CLLocationManager.headingAvailable() else {
+      return FlutterError(code: "compass", message: "This phone has no compass", details: nil)
+    }
+    sink = events
+    manager.delegate = self
+    manager.startUpdatingHeading()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    manager.stopUpdatingHeading()
+    sink = nil
+    return nil
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateHeading new: CLHeading) {
+    guard new.headingAccuracy >= 0 else { return }
+    // The map's north, once iOS knows where the phone is.
+    sink?(new.trueHeading >= 0 ? new.trueHeading : new.magneticHeading)
   }
 }
