@@ -12,12 +12,14 @@ https://chartmann1590.github.io/Nod-Gadget/privacy-play/
 Choose "All or some functionality is restricted", and give these instructions
 (no user name or password):
 
-> No login exists. The app controls a physical device (Nod Gadget), and you do not need
-> one: on the first page, press "Look around without a gadget". The example gadget opens
-> every page and does everything: settings, Wi-Fi, server and code (any address and any
-> six digits), firmware, restart. To see the location feature, switch on "Save its last
-> location", then choose Restart or Power off in the menu at the top: the last location
-> appears while the gadget is away. Only the Bluetooth search and PIN need the real device.
+> There is no login. The app controls a physical device; you do not need one. On the
+> first page press "Look around without a gadget". The example gadget opens every page:
+> settings, Wi-Fi, server and code (any address, any six digits), firmware, restart.
+> Location feature: switch on "Save its last location", then choose Restart or Power off
+> in the menu at the top; the last location shows while the gadget is away. Only the
+> Bluetooth search and PIN need the real device.
+
+(Google allows 500 characters.)
 
 ## Ads
 
