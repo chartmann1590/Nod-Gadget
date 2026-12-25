@@ -486,10 +486,12 @@ static void sync_task(void *arg)
         uint32_t every = rest ? REST_POLL_MS : ui_locked() ? POCKET_POLL_MS : POLL_MS;
         if (failures && failures < 5) every = POLL_MS; // Find Me may be waiting
         bool due = first || s_poll_now || now_ms() - last_poll >= every;
-        net_nap(every == REST_POLL_MS && !due && !ble_internet());
+        // A phone in the next room is connected, but too weak to count on.
+        net_nap(every == REST_POLL_MS && !due && !nod_phone_works());
         if (!due) continue;
+        if (every == REST_POLL_MS && !s_poll_now && !net_connected() && !nod_phone_works() && now_ms() - last_poll < REST_POLL_MS + 20000)
+            continue; // Wi-Fi is coming back
         if (!nod_reachable()) {
-            if (every == REST_POLL_MS && now_ms() - last_poll < REST_POLL_MS + 20000) continue; // Wi-Fi is coming back
             g_online = false;
             ui_set_link(false, -1);
             continue;
