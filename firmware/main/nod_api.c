@@ -106,6 +106,7 @@ static void drop(nod_conn_t *c)
 // Wi-Fi gets a few minutes.
 static volatile int64_t s_phone_bad_until;
 static volatile int s_phone_misses;
+static volatile int s_wifi_misses = 2; // the first access point has to prove itself
 bool nod_phone_works(void) { return ble_internet() && ble_near() && esp_timer_get_time() >= s_phone_bad_until; }
 bool nod_via_phone(void) { return ble_internet() && (!net_connected() || nod_phone_works()); }
 bool nod_reachable(void) { return net_connected() || ble_internet(); }
@@ -186,7 +187,7 @@ static bool prepare(nod_conn_t *c, esp_http_client_method_t method, const char *
 
 // Every request here is safe to repeat, so a connection the server closed
 // while idle is replaced and the request sent once more.
-static int request(nod_conn_t *c, esp_http_client_method_t method, const char *path, const char *type,
+static int try_request(nod_conn_t *c, esp_http_client_method_t method, const char *path, const char *type,
                    const void *body, size_t len, const char *request_id, int timeout_ms)
 {
     for (int attempt = 0; attempt < 2; attempt++) {
@@ -194,10 +195,15 @@ static int request(nod_conn_t *c, esp_http_client_method_t method, const char *p
         if (!prepare(c, method, path, type, body, len, request_id, timeout_ms)) return -1;
         esp_err_t err = esp_http_client_perform(c->client);
         if (err == ESP_OK && c->phone) s_phone_misses = 0;
+        if (err == ESP_OK && !c->phone && s_wifi_misses > 0) s_wifi_misses--;
         if (err == ESP_OK && !c->overflow) return esp_http_client_get_status_code(c->client);
         drop(c);
         if (!reused) {
             ESP_LOGW(TAG, "%s failed over %s: %s", path, c->phone ? "phone" : "Wi-Fi", esp_err_to_name(err));
+            if (!c->phone && net_connected() && (s_wifi_misses += 2) >= 4) {
+                s_wifi_misses = 0;
+                net_unreachable();
+            }
             if (c->phone && ble_internet() && net_saved_count() && ++s_phone_misses >= 2) {
                 s_phone_misses = 0;
                 s_phone_bad_until = esp_timer_get_time() + 180000000;
@@ -206,6 +212,15 @@ static int request(nod_conn_t *c, esp_http_client_method_t method, const char *p
         }
     }
     return -1;
+}
+
+static int request(nod_conn_t *c, esp_http_client_method_t method, const char *path, const char *type,
+                   const void *body, size_t len, const char *request_id, int timeout_ms)
+{
+    net_hold(true);
+    int status = try_request(c, method, path, type, body, len, request_id, timeout_ms);
+    net_hold(false);
+    return status;
 }
 
 static int post_json(nod_conn_t *c, const char *path, cJSON *json, int timeout_ms)
@@ -228,7 +243,7 @@ static void str(const cJSON *obj, const char *key, char *dst, size_t len)
     strlcpy(dst, v ? v : "", len);
 }
 
-int nod_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg)
+static int try_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg)
 {
     for (int attempt = 0; attempt < 2; attempt++) {
         bool reused = c->client != NULL;
@@ -264,6 +279,14 @@ int nod_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg
         return status;
     }
     return -1;
+}
+
+int nod_stream(nod_conn_t *c, const char *path, nod_data_cb_t on_data, void *arg)
+{
+    net_hold(true);
+    int status = try_stream(c, path, on_data, arg);
+    net_hold(false);
+    return status;
 }
 
 // ---------------- Calls ----------------

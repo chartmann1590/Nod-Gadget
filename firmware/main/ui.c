@@ -13,6 +13,7 @@
 #include "esp_lcd_co5300.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_timer.h"
 #include "lvgl.h"
 #include "net.h"
 
@@ -341,6 +342,20 @@ static void open_tasks(lv_event_t *e)
     lv_screen_load(scr_tasks);
 }
 
+static uint32_t millis(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+// Drawing needs more stack than the button and console tasks have, so the
+// screen comes back from LVGL's own task.
+static void light_up(void *arg)
+{
+    if (s_locked) return; // off again already
+    board_screen_wake();
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_refr_now(NULL);
+    board_screen_show();
+}
+
 // Pocket mode: panel off and touch ignored. Only a physical button gets out
 // of it; screens may still change underneath and show up on waking.
 static void set_locked(bool locked)
@@ -351,9 +366,25 @@ static void set_locked(bool locked)
     for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) {
         lv_indev_reset(i, NULL);
         lv_indev_enable(i, !locked);
+        if (locked) lv_timer_pause(lv_indev_get_read_timer(i));
+        else lv_timer_resume(lv_indev_get_read_timer(i));
     }
-    if (!locked) lv_refr_now(NULL); // no flash of the old screen
-    esp_lcd_panel_disp_on_off(s_panel, !locked);
+    // Nothing is drawn while the screen sleeps. It wakes with an empty picture.
+    lv_display_enable_invalidation(NULL, !locked);
+    if (locked) {
+        board_screen_sleep();
+        lvgl_port_stop(); // its 5 ms clock
+        // It would wake the chip 30 times a second for nothing. It cannot be
+        // in the middle of something, because we have its lock.
+        vTaskSuspend(xTaskGetHandle("taskLVGL"));
+        // ui_save_power() follows within seconds
+    } else {
+        board_power_save(false);
+        vTaskResume(xTaskGetHandle("taskLVGL"));
+        lvgl_port_resume();
+        lv_async_call(light_up, NULL);
+        lvgl_port_task_wake(LVGL_PORT_EVENT_USER, NULL);
+    }
     ESP_LOGI(TAG, "%s", locked ? "pocket mode" : "awake");
 }
 
@@ -860,6 +891,8 @@ void ui_init(esp_lcd_panel_handle_t panel, void (*on_event)(const ui_event_t *ev
     assert(s_data);
     strlcpy(s_data->selected_agent, g_settings.selected_agent, sizeof(s_data->selected_agent));
     lvgl_port_lock(0);
+    lv_tick_set_cb(millis);
+    board_power_save(false);
     build();
     esp_lcd_panel_co5300_set_brightness(panel, (uint8_t)g_settings.brightness);
     lv_timer_create(tick, 250, NULL);
@@ -1057,10 +1090,14 @@ void ui_findme(const char *command_id)
     });
 }
 
+// Waking up costs more than what there is to do, so in pocket mode all tasks
+// wake at the same moment.
+int ui_pause(int ms) { return s_locked ? 200 - (int)(pdTICKS_TO_MS(xTaskGetTickCount()) % 200) : ms; }
+void ui_save_power(void) { LOCKED(board_power_save(s_locked && !board_usb_power())); }
 void ui_lock(void) { LOCKED(set_locked(true)); }
 void ui_wake(void) { LOCKED(set_locked(false)); }
 
-void ui_powering_off(void) { LOCKED(set_locked(false); lv_screen_load(scr_off); lv_refr_now(NULL)); }
+void ui_powering_off(void) { LOCKED(set_locked(false); lv_screen_load(scr_off)); }
 
 bool ui_locked(void) { return s_locked; }
 

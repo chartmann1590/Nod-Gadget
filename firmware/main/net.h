@@ -11,6 +11,11 @@
 
 void net_start(void (*on_event)(const ui_event_t *evt));
 bool net_connected(void);
+// Around every request: with the screen off, Wi-Fi otherwise dozes and loses packets.
+void net_nap(bool on); // Wi-Fi off until the next request, while the screen is off
+bool net_hurry(void); // a request over Wi-Fi with the screen off: Bluetooth should keep quiet
+void net_unreachable(void); // connected, but nothing gets through
+void net_hold(bool on);
 int net_rssi(void);
 void net_ip(char *out, size_t len);
 void net_ssid(char *out, size_t len); // network in use, "" when none

@@ -15,6 +15,6 @@ idf_component_register(
         "assets/avatar_content.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "portal.html"
-    REQUIRES esp_wifi esp_http_client esp_http_server lwip nvs_flash json esp_netif esp_event
+    REQUIRES esp_wifi esp_coex esp_http_client esp_http_server lwip nvs_flash json esp_netif esp_event
              bt app_update esp_app_format driver esp_lcd esp_timer mbedtls
 )

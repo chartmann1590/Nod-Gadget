@@ -13,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 static const char *TAG = "audio";
@@ -34,6 +35,46 @@ static volatile bool s_recording;
 static volatile int s_level;
 static int s_volume = 80;
 static TaskHandle_t s_record_task;
+
+static const esp_codec_dev_sample_info_t FORMAT = {
+    .bits_per_sample = 16,
+    .channel = 2,
+    .channel_mask = 0x03,
+    .sample_rate = AUDIO_SAMPLE_RATE,
+};
+static SemaphoreHandle_t s_power_lock;
+static bool s_powered;
+static volatile bool s_playing, s_tone;
+
+static bool power(bool on)
+{
+    xSemaphoreTake(s_power_lock, portMAX_DELAY);
+    // Checked with the lock held: whoever needs the sound says so first, and
+    // then switches it on.
+    bool busy = s_playing || s_recording || s_tone;
+    if (on && !s_powered) {
+        esp_codec_dev_sample_info_t format = FORMAT;
+        s_powered = esp_codec_dev_open(s_spk, &format) == ESP_CODEC_DEV_OK && esp_codec_dev_open(s_mic, &format) == ESP_CODEC_DEV_OK;
+        if (!s_powered) {
+            ESP_LOGE(TAG, "sound did not start");
+            esp_codec_dev_close(s_spk);
+            esp_codec_dev_close(s_mic);
+        } else { // the chips may have forgotten these
+            esp_codec_dev_set_out_vol(s_spk, s_volume);
+            esp_codec_dev_set_in_gain(s_mic, 30.0f);
+        }
+    } else if (!on && s_powered && !busy) {
+        esp_codec_dev_close(s_spk);
+        esp_codec_dev_close(s_mic);
+        s_powered = false;
+    }
+    bool ok = s_powered;
+    xSemaphoreGive(s_power_lock);
+    return ok;
+}
+
+void audio_wake(void) { power(true); }
+void audio_rest(void) { power(false); }
 
 static void record_task(void *arg)
 {
@@ -154,16 +195,8 @@ esp_err_t audio_init(void)
     s_mic = esp_codec_dev_new(&mic_dev_cfg);
     if (!s_mic) return ESP_FAIL;
 
-    esp_codec_dev_sample_info_t sample_cfg = {
-        .bits_per_sample = 16,
-        .channel = 2,
-        .channel_mask = 0x03,
-        .sample_rate = AUDIO_SAMPLE_RATE,
-    };
-    if (esp_codec_dev_open(s_spk, &sample_cfg) != ESP_CODEC_DEV_OK) return ESP_FAIL;
-    if (esp_codec_dev_open(s_mic, &sample_cfg) != ESP_CODEC_DEV_OK) return ESP_FAIL;
-    esp_codec_dev_set_out_vol(s_spk, s_volume);
-    esp_codec_dev_set_in_gain(s_mic, 30.0f);
+    s_power_lock = xSemaphoreCreateMutex();
+    if (!s_power_lock || !power(true)) return ESP_FAIL;
     ESP_LOGI(TAG, "ES8311 (speaker) + ES7210 (mics) ready at %d Hz", AUDIO_SAMPLE_RATE);
     return ESP_OK;
 }
@@ -178,6 +211,10 @@ esp_err_t audio_record_start(void)
     s_record_len = 0;
     s_level = 0;
     s_recording = true;
+    if (!power(true)) {
+        s_recording = false;
+        return ESP_FAIL;
+    }
     if (xTaskCreate(record_task, "rec", 5120, NULL, 6, &s_record_task) != pdPASS) {
         s_recording = false;
         return ESP_FAIL;
@@ -228,7 +265,7 @@ int audio_input_level(void)
 static int16_t *s_play_buf;
 static uint32_t s_play_cap, s_play_total; // samples
 static volatile uint32_t s_play_filled;
-static volatile bool s_play_eof, s_play_abort, s_playing;
+static volatile bool s_play_eof, s_play_abort;
 static int64_t s_play_started;
 
 #define MS(samples) ((samples) / (AUDIO_SAMPLE_RATE / 1000))
@@ -249,6 +286,7 @@ static void play_task(void *arg)
     uint32_t pos = 0;
     int gaps = 0;
     int16_t stereo[512];
+    power(true);
     while (!s_play_abort && !enough_buffered(0, MIN_BUFFER_MS)) vTaskDelay(pdMS_TO_TICKS(10));
     uint32_t wait = (uint32_t)((esp_timer_get_time() - s_play_started) / 1000);
     while (!s_play_abort) {
@@ -318,7 +356,7 @@ void audio_set_volume(int percent)
     if (s_spk) esp_codec_dev_set_out_vol(s_spk, percent);
 }
 
-static void tone(int ms, int amplitude)
+static bool tone(int ms, int amplitude)
 {
     int16_t buf[1024];
     const int total = AUDIO_SAMPLE_RATE / 1000 * ms;
@@ -328,19 +366,32 @@ static void tone(int ms, int amplitude)
             double freq = (t / (AUDIO_SAMPLE_RATE / 5)) % 2 ? 1180 : 1560;
             buf[i * 2] = buf[i * 2 + 1] = (int16_t)(sin(2 * M_PI * freq * t / AUDIO_SAMPLE_RATE) * amplitude);
         }
-        if (esp_codec_dev_write(s_spk, buf, sizeof(buf)) != ESP_CODEC_DEV_OK) return;
+        if (esp_codec_dev_write(s_spk, buf, sizeof(buf)) != ESP_CODEC_DEV_OK) return false;
     }
+    return true;
 }
 
-void audio_beep(void)
+bool audio_beep(void)
 {
-    if (!s_spk || s_playing) return;
+    if (!s_spk || s_playing) return false;
+    s_tone = true;
+    bool ok = power(true);
     esp_codec_dev_set_out_vol(s_spk, 100); // a lost gadget must be loud whatever the setting
-    tone(600, 22000);
+    ok = ok && tone(600, 22000);
     esp_codec_dev_set_out_vol(s_spk, s_volume);
+    s_tone = false;
+    if (!ok) {
+        ESP_LOGE(TAG, "the beep failed, starting the sound again");
+        power(false);
+    }
+    return ok;
 }
 
 void audio_blip(void)
 {
-    if (s_spk && !s_playing && !s_recording) tone(150, 12000);
+    if (!s_spk || s_playing || s_recording) return;
+    s_tone = true;
+    power(true);
+    tone(150, 12000);
+    s_tone = false;
 }

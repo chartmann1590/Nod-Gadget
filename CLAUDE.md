@@ -59,6 +59,9 @@ This repo is public. The firmware contains no server, Wi-Fi or bot ids: all of i
 - **Tasks** (`main.c`): `sync` polls, `voice` runs turns, `button`/`bottom` handle the buttons. Each owns its own `nod_conn_t`. LVGL calls outside the LVGL task need `lvgl_port_lock`.
 - **Internet through the phone:** `ble.c` tunnels raw TCP to the app over BLE, TLS still ends in the gadget. The app connects only to the server address approved on the phone (`_mayConnect` in `gadget.dart`).
 - **One radio at a time:** Wi-Fi and Bluetooth share a radio and starve each other. With a phone near that shares its internet, Wi-Fi rests (`nod_phone_works()`, `ble_near()`); otherwise Wi-Fi is used and Bluetooth advertises rarely.
+- **Battery:** in pocket mode without a USB cable the chip sleeps between tasks (`ui_save_power`, `board_power_save`), and after five minutes Wi-Fi is off between polls (`net_nap`). A Wi-Fi radio that is only "resting" still keeps the chip awake. Never save power on a cable: it kills the USB console. To measure, time `esp_light_sleep_start` itself (linker `--wrap`): the sleep share in `esp_pm_dump_locks` is far too low with two cores.
+- **Find Me must always work:** the sync task may not block for long, the gadget restarts itself when stuck (`restart_if_stuck`), and when Nod cannot be reached it moves to another access point with the same name (`net_unreachable`): the strongest one can be broken.
+- **LVGL drawing** (`lv_refr_now`) needs a big stack: only from LVGL's own task, see `light_up`.
 - **Only bonded phones** are asked for security, and strangers are disconnected unless the Phone app page is open. Anything else causes pairing popups on nearby phones.
 - **App in the background:** on Android the Flutter engine belongs to `GadgetApp`, kept alive by the foreground service `RelayService`; the activity only shows it.
 

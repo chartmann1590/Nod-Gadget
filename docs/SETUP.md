@@ -251,9 +251,9 @@ look around that spot. The location stays on your phone.
   Walls reflect the signal, so the arrow is a good guess and not exact.
 - Out of reach, an arrow leads to the saved location and shows how far it is.
 
-To save its battery, the gadget asks Nod for news only every 45 seconds once its
-screen has been off for five minutes. **Find Me** in Nod can take that long to
-start. **Ring my gadget** in the app rings within seconds.
+To save its battery, the gadget asks Nod for news only every 40 seconds or so once its
+screen has been off for five minutes. **Find Me** in Nod can take about a
+minute to start. **Ring my gadget** in the app rings within seconds.
 
 Good to know:
 

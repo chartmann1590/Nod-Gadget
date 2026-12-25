@@ -12,6 +12,7 @@
 #include "ble.h"
 #include "board.h"
 #include "driver/usb_serial_jtag.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
@@ -32,7 +33,11 @@ static const char *TAG = "nod_gadget";
 
 #define POLL_MS 4000
 #define POCKET_POLL_MS 15000 // screen off: save battery and hotspot data
+#define REST_POLL_MS 40000 // screen off for a while. Nod calls a gadget offline after 90 s
+#define REST_AFTER_MS (5 * 60 * 1000)
 #define HEARTBEAT_MS 30000
+#define STUCK_MS (5 * 60 * 1000) // the sync task waits for nothing this long
+#define SILENT_MS (30 * 60 * 1000)
 #define WAKE_TALK_MS 600 // still holding the top button this long after waking: talk
 #define OFF_HOLD_MS 1500
 #define TURN_LIMIT_MS (20 * 60 * 1000)
@@ -41,6 +46,9 @@ static const char *TAG = "nod_gadget";
 static QueueHandle_t s_sync_q, s_voice_q;
 static volatile bool s_interrupt; // the owner wants the voice task's attention
 static volatile bool s_poll_now, s_talking;
+static volatile uint32_t s_sync_alive, s_nod_answered; // when
+#define DARK 0x4461726B
+static RTC_NOINIT_ATTR uint32_t s_dark; // survives a restart: DARK while in pocket mode
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
@@ -147,6 +155,9 @@ static void ask(const char *type, const uint8_t *data, size_t len)
     char id[37], turn_id[48], message[320];
     request_id(id);
     ui_turn_wait("Sending", NULL);
+    // Just woken up, Wi-Fi takes a few seconds.
+    for (int i = 0; i < 60 && !nod_reachable(); i++)
+        if (interrupted(250)) return;
     int status = -1;
     for (int attempt = 0; attempt < 3 && status < 0; attempt++) {
         if (attempt && interrupted(1500)) return;
@@ -237,6 +248,7 @@ static nod_conn_t s_conn;
 static nod_poll_t *s_poll;
 static bool s_phone_ring; // Find Me came from the phone app, not from Nod
 static char s_ack_id[48]; // Find Me already dismissed here, not yet acked
+static uint32_t s_found_at;
 
 static void send_ack(void)
 {
@@ -405,6 +417,8 @@ static void handle(const ui_event_t *evt)
         }
         strlcpy(s_ack_id, evt->arg, sizeof(s_ack_id));
         send_ack();
+        s_found_at = now_ms();
+        s_poll_now = true;
         break;
     default:
         break;
@@ -420,10 +434,19 @@ static void apply_poll(void)
     }
     ui_set_data(s_poll);
     if (s_ack_id[0]) send_ack();
-    if (s_poll->find_me_id[0] && !g_ringing && strcmp(s_poll->find_me_id, s_ack_id)) {
+    bool find = s_poll->find_me_id[0] && !g_ringing && strcmp(s_poll->find_me_id, s_ack_id);
+    if (find && !s_ack_id[0] && s_found_at && now_ms() - s_found_at < 10000) {
+        // They pressed Find Me more than once while they waited for it.
+        strlcpy(s_ack_id, s_poll->find_me_id, sizeof(s_ack_id));
+        send_ack();
+        s_poll_now = true;
+    } else if (find) {
+        ESP_LOGI(TAG, "Find Me");
         audio_play_stop();
         ui_findme(s_poll->find_me_id);
         g_ringing = true;
+    } else if (g_ringing && !s_talking && s_poll->find_me_id[0] && strcmp(s_poll->find_me_id, s_ack_id)) {
+        ui_findme(s_poll->find_me_id); // a reply may have covered it, and then nothing stops the beeping
     } else if (g_ringing && !s_phone_ring && !s_poll->find_me_id[0]) { // cancelled from Nod
         g_ringing = false;
         ui_findme(NULL);
@@ -443,13 +466,30 @@ static void sync_task(void *arg)
     uint32_t last_poll = 0, last_beat = 0;
     int failures = 0, refused = 0;
     bool first = true;
+    uint32_t awake_at = 0, power_at = 0;
     ui_event_t evt;
     for (;;) {
-        if (xQueueReceive(s_sync_q, &evt, pdMS_TO_TICKS(100)) == pdTRUE) handle(&evt);
+        s_sync_alive = now_ms();
+        if (now_ms() - power_at > 2000) {
+            power_at = now_ms();
+            ui_save_power();
+        }
+        if (xQueueReceive(s_sync_q, &evt, pdMS_TO_TICKS(ui_pause(100))) == pdTRUE) handle(&evt);
 
         if (g_settings.paired && !net_setup_active() && !ui_locked() && !s_talking && !g_ringing && ui_idle_ms() > (uint32_t)g_settings.sleep_s * 1000) ui_lock();
+        if (!ui_locked() || g_ringing) awake_at = now_ms();
+        else if (!s_talking && !audio_playing()) audio_rest();
+        bool rest = now_ms() - awake_at > REST_AFTER_MS;
+        // Nothing to expect from Nod. With the phone here, the app can still ring us.
+        if (!g_settings.paired || net_setup_active() || (!nod_reachable() && ble_connected())) s_nod_answered = now_ms();
         if (!g_settings.paired) continue;
+        uint32_t every = rest ? REST_POLL_MS : ui_locked() ? POCKET_POLL_MS : POLL_MS;
+        if (failures && failures < 5) every = POLL_MS; // Find Me may be waiting
+        bool due = first || s_poll_now || now_ms() - last_poll >= every;
+        net_nap(every == REST_POLL_MS && !due && !ble_internet());
+        if (!due) continue;
         if (!nod_reachable()) {
+            if (every == REST_POLL_MS && now_ms() - last_poll < REST_POLL_MS + 20000) continue; // Wi-Fi is coming back
             g_online = false;
             ui_set_link(false, -1);
             continue;
@@ -458,11 +498,11 @@ static void sync_task(void *arg)
             last_beat = now_ms();
             nod_heartbeat(&s_conn, board_battery_percent());
         }
-        if (!first && !s_poll_now && now_ms() - last_poll < (ui_locked() ? POCKET_POLL_MS : POLL_MS)) continue;
         first = s_poll_now = false;
         int status = nod_poll(&s_conn, s_poll);
         last_poll = now_ms();
         if (status == 200) {
+            s_nod_answered = now_ms();
             if (failures) ESP_LOGI(TAG, "back online after %d misses", failures);
             failures = refused = 0;
             if (!g_online) esp_ota_mark_app_valid_cancel_rollback(); // new firmware that gets here is good
@@ -493,7 +533,8 @@ static void button_task(void *arg)
     bool top = false, talking = false, woke = false, done = false;
     uint32_t top_since = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(20));
+        // The power chip remembers a press, so a slower look misses nothing.
+        vTaskDelay(pdMS_TO_TICKS(top ? 20 : ui_pause(20)));
         if (s_want_goodbye) {
             s_want_goodbye = false;
             audio_play_stop();
@@ -518,6 +559,7 @@ static void button_task(void *arg)
         if (top && !done) {
             if (ui_locked()) {
                 ui_wake();
+                audio_wake(); // ready by the time they talk
                 woke = true;
             }
             if (g_ringing || net_setup_active()) done = true;
@@ -529,6 +571,19 @@ static void button_task(void *arg)
     }
 }
 
+// A lost gadget has nobody to restart it, and Find Me has to work. So it starts
+// over by itself when it hangs, or has not reached Nod for long in a pocket.
+static void restart_if_stuck(void)
+{
+    s_dark = ui_locked() ? DARK : 0;
+    // Signed, because the other task may have stored a newer time meanwhile.
+    bool stuck = (int32_t)(now_ms() - s_sync_alive) > STUCK_MS;
+    bool silent = ui_locked() && !g_ringing && !s_talking && !audio_playing() && (int32_t)(now_ms() - s_nod_answered) > SILENT_MS;
+    if (!stuck && !silent) return;
+    ESP_LOGE(TAG, "starting over: %s", stuck ? "stuck" : "no answer from Nod");
+    esp_restart();
+}
+
 // The bottom button must work even when the screen or network is stuck, so
 // this task waits for neither and powers off by itself.
 static void bottom_task(void *arg)
@@ -536,7 +591,8 @@ static void bottom_task(void *arg)
     bool down = false;
     uint32_t since = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(20));
+        vTaskDelay(pdMS_TO_TICKS(down ? 20 : ui_pause(20)));
+        restart_if_stuck();
         bool now = board_bottom_pressed();
         uint32_t held = now_ms() - since;
         if (now != down) {
@@ -560,7 +616,7 @@ static void beep_task(void *arg)
 {
     for (;;) {
         if (g_ringing) audio_beep();
-        vTaskDelay(pdMS_TO_TICKS(g_ringing ? 500 : 200));
+        vTaskDelay(pdMS_TO_TICKS(g_ringing ? 500 : ui_pause(200)));
     }
 }
 
@@ -680,6 +736,9 @@ void app_main(void)
     net_start(on_event);
     ble_start(on_event);
     show_start();
+    // After a crash in a pocket, do not light up there.
+    esp_reset_reason_t why = esp_reset_reason();
+    if (s_dark == DARK && g_settings.paired && why != ESP_RST_POWERON && why != ESP_RST_USB) ui_lock();
 
 #if CONFIG_NOD_USB_CONTROL
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 2048, .rx_buffer_size = 256};
