@@ -212,10 +212,11 @@ static void watch_signal(void)
     if (of != s_conn) { // new connection
         of = s_conn;
         average = now;
-        s_near = now > -88;
+        s_near = now > -80;
     }
     average += (now - average) / 8;
-    bool near = average > (s_near ? -92 : -85);
+    // Wide apart: a phone at the edge of its range must not switch Wi-Fi off and on.
+    bool near = average > (s_near ? -90 : -80);
     if (near != s_near) ESP_LOGI(TAG, "phone is %s (%d dBm)", near ? "near" : "far", (int)average);
     s_near = near;
 }

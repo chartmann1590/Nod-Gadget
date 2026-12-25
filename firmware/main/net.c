@@ -263,7 +263,11 @@ void net_nap(bool on) { s_nap = on; }
 static bool rejoin(const wifi_ap_record_t *ap)
 {
     wifi_config_t cfg;
-    if (!ap->primary || esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
+    bool known = false; // the owner may have removed it meanwhile
+    LOCK();
+    for (int i = 0; i < s_count; i++) known |= !strcmp(s_nets[i].ssid, (const char *)ap->ssid);
+    UNLOCK();
+    if (!known || !ap->primary || esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
     cfg.sta.scan_method = WIFI_FAST_SCAN;
     cfg.sta.channel = ap->primary;
     memcpy(cfg.sta.bssid, ap->bssid, sizeof(cfg.sta.bssid));
