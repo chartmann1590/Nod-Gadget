@@ -38,7 +38,8 @@ The ads never get what you say to Nod, Nod's answers, your Nod address, your Wi-
 If you switch on **Save its last location**, the app collects your phone's precise location to save where the phone was when it lost the gadget. This also happens **when the app is closed or not in use**, because that is when gadgets get lost.
 
 - It is off until you switch it on, and Android asks for your permission.
-- The app looks only at the moment the connection is lost, for up to half a minute.
+- To save a place, the app looks only at the moment the connection is lost, for up to half a minute.
+- While you have **Show me the way** open and a place is saved, the app also uses your current location to show the way back. It does not save that one.
 - It keeps only the last place, and only on your phone. It does not send the place to us, to Google's ads or to your Nod server.
 - If you open the place on a map, your map app gets it.
 - Switch it off, and the saved place is deleted.

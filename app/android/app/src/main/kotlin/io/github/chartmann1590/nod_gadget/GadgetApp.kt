@@ -9,6 +9,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class GadgetApp : Application() {
@@ -67,6 +68,7 @@ class GadgetApp : Application() {
                 else -> result.notImplemented()
             }
         }
+        EventChannel(engine.dartExecutor.binaryMessenger, "nod_gadget/heading").setStreamHandler(Compass(this))
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
     }
 

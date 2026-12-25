@@ -1,13 +1,16 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nod_gadget/about.dart';
 import 'package:nod_gadget/gadget.dart';
 import 'package:nod_gadget/home.dart';
 import 'package:nod_gadget/main.dart';
 import 'package:nod_gadget/place.dart';
+import 'package:nod_gadget/seek.dart';
 import 'package:nod_gadget/setup.dart';
 
 const _sharp = int.fromEnvironment('sharp', defaultValue: 1) * 1.0; // 3 for pictures on the website
@@ -26,6 +29,26 @@ Gadget at(Phase phase, [Map<String, Object?> changes = const {}]) => Gadget()
   ..name = 'Nod Gadget 12AB'
   ..approved = 'gadget.example.com:443'
   ..state = phase == Phase.noGadget ? null : sample.copyWith(changes);
+
+/// A gadget to the east, heard by someone who turns around.
+class _Heard extends Gadget {
+  _Heard([this.shade = 12]) {
+    phase = Phase.ready;
+    id = 'x';
+    state = sample;
+  }
+  final double shade;
+  @override
+  Future<int> signal() async => (-62 + shade / 2 * cos((_heading - 90) * pi / 180)).round();
+}
+
+var _heading = 0.0;
+Stream<double> _turning() => Stream.periodic(const Duration(milliseconds: 100), (i) => _heading = i * 6.0 % 360);
+
+Position _standing(double latitude, double longitude) => Position(
+  latitude: latitude, longitude: longitude, timestamp: DateTime(2026), accuracy: 5, altitude: 0, altitudeAccuracy: 0,
+  heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0,
+);
 
 void main() {
   test('version order', () {
@@ -82,6 +105,20 @@ void main() {
         ..appChecked = DateTime(2026, 12, 24, 15, 42)
         ..newerApp = '9.0.0',
     ),
+    'way': () => SeekPage(_Heard(), heading: _turning()),
+    'way unclear': () => SeekPage(_Heard(0), heading: _turning()),
+    'way start': () => SeekPage(_Heard(), heading: const Stream.empty()),
+    'way no compass': () => SeekPage(_Heard(), heading: Stream.error('none')),
+    'way back': () => SeekPage(
+      at(Phase.away)..place = Place(51.4779, -0.0015, 14, DateTime(2026, 12, 24, 15, 42)),
+      heading: Stream.value(20.0),
+      position: Stream.value(_standing(51.4787, -0.0015)),
+    ),
+    'way there': () => SeekPage(
+      at(Phase.away)..place = Place(51.4779, -0.0015, 14, DateTime(2026, 12, 24, 15, 42)),
+      heading: Stream.value(20.0),
+      position: Stream.value(_standing(51.47791, -0.0015)),
+    ),
     'about new': () => AboutPage(at(Phase.noGadget)),
   };
   for (final MapEntry(key: name, value: page) in pages.entries) {
@@ -101,6 +138,12 @@ void main() {
           MaterialApp(debugShowCheckedModeBanner: false, theme: nodTheme(brightness), home: page()),
         );
         await tester.pump(const Duration(seconds: 1));
+        if (name.startsWith('way')) {
+          for (var i = 0; i < 70; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(find.bySemanticsLabel(RegExp('Ahead|To the|Behind')), name == 'way' || name == 'way back' ? findsOneWidget : findsNothing);
+        }
         expect(tester.takeException(), isNull);
         // flutter test --update-goldens --dart-define=shots=true  draws every screen
         if (const bool.fromEnvironment('shots')) {

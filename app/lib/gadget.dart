@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.3.0';
+const appVersion = '1.4.0';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
@@ -435,6 +435,9 @@ class Gadget extends ChangeNotifier {
     notifyListeners();
     await _call('set', changes);
   }
+
+  /// How strong the phone hears it, in dBm.
+  Future<int> signal() => UniversalBle.readRssi(id!);
 
   Future<void> ring(bool on) async {
     await _call('ring', {'on': on});

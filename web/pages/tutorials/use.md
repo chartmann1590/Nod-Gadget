@@ -40,4 +40,4 @@ Switch on **Pocket mode** in the gadget's settings. The touch screen then stays 
 
 ## Lost it?
 
-Make it ring: **Ring my gadget** in the app, or **Find Me** under Devices in Nod.
+Make it ring: **Ring my gadget** in the app, or **Find Me** under Devices in Nod, which can take up to a minute to start. **Show me the way** in the app leads you to it: it shows how close you are, and an arrow after you turn around once.
