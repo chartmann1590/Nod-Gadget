@@ -7,7 +7,6 @@ import 'package:nod_gadget/about.dart';
 import 'package:nod_gadget/gadget.dart';
 import 'package:nod_gadget/guide.dart';
 import 'package:nod_gadget/home.dart';
-import 'package:nod_gadget/link.dart' show GadgetError;
 import 'package:nod_gadget/main.dart';
 import 'package:nod_gadget/place.dart';
 import 'package:nod_gadget/setup.dart';
@@ -37,14 +36,29 @@ void main() {
     expect(isNewer('1.0.0', '1.0.1'), isFalse);
   });
 
-  test('the example gadget saves and sends nothing', () async {
+  testWidgets('everything can be tried on the example gadget', (tester) async {
     final gadget = Gadget()..startDemo();
     expect(gadget.phase, Phase.ready);
     await gadget.set({'volume': 10});
     expect(gadget.state!.volume, 10);
-    await expectLater(gadget.restart(), throwsA(isA<GadgetError>()));
-    await expectLater(gadget.setServer('evil.example'), throwsA(isA<GadgetError>()));
+    await gadget.addNetwork('Cafe', 'secret');
+    await gadget.forgetNetwork('Home');
+    expect(gadget.state!.savedNetworks, ['Cafe']);
+    await gadget.unpairFromNod();
+    expect(gadget.state!.needsSetup, isTrue);
+    await gadget.setServer('nod.test');
+    expect(await gadget.result(), startsWith('Found'));
+    await gadget.pairWithNod('123456');
+    expect(await gadget.result(), startsWith('Paired'));
+    expect(gadget.state!.needsSetup, isFalse);
     expect(gadget.serverApproved, isTrue);
+    await gadget.restart();
+    expect(gadget.phase, Phase.away);
+    await tester.pump(const Duration(seconds: 11));
+    expect(gadget.phase, Phase.ready);
+    await gadget.powerOff();
+    expect(gadget.phase, Phase.away);
+    gadget.dispose();
   });
 
   test('every tutorial link goes to the website', () {

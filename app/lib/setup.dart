@@ -204,6 +204,10 @@ class _NodPageState extends State<NodPage> {
           ),
         ),
         const SizedBox(height: 12),
+        if (widget.gadget.demo) ...[
+          Text('This is an example. Any address and any six digits work.', style: theme.textTheme.bodyLarge),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: _address,
           enabled: !_busy,

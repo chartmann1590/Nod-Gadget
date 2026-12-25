@@ -58,7 +58,11 @@ class HomePage extends StatelessWidget {
           Card(
             child: ListTile(
               title: const Text('This is an example'),
-              subtitle: const Text('No gadget is connected, and nothing is saved'),
+              subtitle: Text(
+                gadget.phase == Phase.away
+                    ? 'It is switched off now, and comes back by itself in less than a minute'
+                    : 'Try everything. No gadget is connected, and nothing is sent',
+              ),
               trailing: TextButton(onPressed: gadget.stopDemo, child: const Text('Close')),
             ),
           ),
@@ -257,7 +261,7 @@ class HomePage extends StatelessWidget {
 
   // Google Play requires this text before Android asks for the permission.
   Future<void> _savePlace(BuildContext context, bool on) async {
-    if (on && !gadget.demo && !await mayLocate()) {
+    if (on && !await mayLocate()) {
       if (!context.mounted) return;
       final sure = await showDialog<bool>(context: context, builder: (_) => const LocationNotice());
       if (sure != true) return;

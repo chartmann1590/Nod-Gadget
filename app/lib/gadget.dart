@@ -119,7 +119,7 @@ class Gadget extends ChangeNotifier {
   Link? _link;
   StreamSubscription<Uint8List>? _packets;
   StreamSubscription<BleConnectionChange>? _connection;
-  Timer? _refresh;
+  Timer? _refresh, _demoBack;
   bool _settingUp = false, _visible = true, _locating = false;
   int _attempt = 0;
   DateTime _lastBusy = DateTime(0);
@@ -156,7 +156,7 @@ class Gadget extends ChangeNotifier {
   }
 
   void _to(Phase next) {
-    final lost = phase == Phase.ready && next != Phase.ready && id != null;
+    final lost = phase == Phase.ready && next != Phase.ready && (id != null || demo);
     phase = next;
     notifyListeners();
     if (lost) unawaited(_rememberPlace());
@@ -173,7 +173,7 @@ class Gadget extends ChangeNotifier {
       await locate((found) {
         if (!savePlace || id != lost) return; // switched off or removed meanwhile
         place = found;
-        _prefs.setString('place', found.toText()).ignore();
+        if (!demo) _prefs.setString('place', found.toText()).ignore();
         notifyListeners();
       });
     } on Object {
@@ -184,11 +184,11 @@ class Gadget extends ChangeNotifier {
   }
 
   Future<void> setSavePlace(bool on) async {
-    if (demo) throw GadgetError('This is an example. Connect a gadget to do this.');
     if (on) await askToLocate();
     savePlace = on;
     if (!on) place = null;
     notifyListeners();
+    if (demo) return;
     await _prefs.setBool('savePlace', on);
     if (!on) await _prefs.remove('place');
   }
@@ -199,12 +199,14 @@ class Gadget extends ChangeNotifier {
     if (!savePlace || await mayLocate()) return;
     savePlace = false;
     notifyListeners();
+    if (demo) return;
     await _prefs.setBool('savePlace', false);
   }
 
   // ---------------- Without a gadget ----------------
 
-  /// Shows the app with a made-up gadget.
+  /// Shows the app with a made-up gadget. It can do everything a real one does,
+  /// so that people, and Google's reviewers, can try every page without one.
   void startDemo() {
     demo = true;
     name = 'Example gadget';
@@ -218,8 +220,41 @@ class Gadget extends ChangeNotifier {
     _to(Phase.ready);
   }
 
+  /// What the real gadget would answer or do. Nothing leaves the phone.
+  Map<String, dynamic> _demoCall(String what, Map<String, Object?> args) {
+    final now = state!;
+    if (what == 'net') {
+      state = now.copyWith(switch (args) {
+        {'ssid': final String ssid} => {
+          'saved': {...now.savedNetworks, ssid}.toList(),
+          'seen': {...now.networksInRange, ssid}.toList(),
+        },
+        {'forget': final String ssid} => {'saved': now.savedNetworks.where((n) => n != ssid).toList()},
+        {'server': final String server} => {
+          'server': server.contains('://') ? server : 'https://$server',
+          'message': 'Found Nod',
+        },
+        {'code': _} => {'paired': true, 'online': true, 'message': 'Paired'},
+        _ => const {},
+      });
+    } else if (what == 'unpair') {
+      state = now.copyWith({'paired': false, 'online': false, 'message': ''});
+    } else if (what == 'restart' || what == 'off') {
+      state = now.copyWith({'ringing': false, 'uptime': 0});
+      _to(Phase.away); // saves the place, like losing a real one
+      _demoBack = Timer(Duration(seconds: what == 'off' ? 40 : 10), () {
+        if (demo) _to(Phase.ready);
+      });
+    }
+    notifyListeners();
+    return const {};
+  }
+
   void stopDemo() {
+    _demoBack?.cancel();
     demo = false;
+    savePlace = false;
+    place = null;
     name = 'Nod Gadget';
     approved = '';
     state = null;
@@ -398,9 +433,10 @@ class Gadget extends ChangeNotifier {
   }
 
   Future<void> approveServer(String server) async {
-    if (demo) throw GadgetError('This is an example. Connect a gadget to do this.');
-    await _prefs.setString('approved', approved = GadgetState({'server': server}).serverAddress);
+    approved = GadgetState({'server': server}).serverAddress;
     notifyListeners();
+    if (demo) return;
+    await _prefs.setString('approved', approved);
     if (_link != null) await _lend();
   }
 
@@ -422,10 +458,7 @@ class Gadget extends ChangeNotifier {
   // ---------------- Requests ----------------
 
   Future<Map<String, dynamic>> _call(String what, [Map<String, Object?> args = const {}]) async {
-    if (demo) {
-      if (const {'set', 'ring', 'internet', 'state'}.contains(what)) return const {};
-      throw GadgetError('This is an example. Connect a gadget to do this.');
-    }
+    if (demo) return _demoCall(what, args);
     final link = _link;
     if (link == null) throw GadgetError('The gadget is out of reach.');
     return link.call(what, args);
@@ -520,7 +553,15 @@ class Gadget extends ChangeNotifier {
   Future<Uint8List> downloadFirmware(Release release) => _download(release.file, maxFirmware);
 
   Future<void> install(Uint8List image, void Function(double) onProgress) async {
-    checkFirmware(image);
+    final version = checkFirmware(image);
+    if (demo) {
+      for (var i = 1; i <= 50; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        onProgress(i / 50);
+      }
+      state = state?.copyWith({'firmware': version});
+      return notifyListeners();
+    }
     final link = _link;
     if (link == null) throw GadgetError('The gadget is out of reach.');
     if (Platform.isAndroid) {
@@ -591,6 +632,7 @@ class Gadget extends ChangeNotifier {
   @override
   void dispose() {
     _refresh?.cancel();
+    _demoBack?.cancel();
     _connection?.cancel();
     _dropLink();
     super.dispose();
