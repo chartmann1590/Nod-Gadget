@@ -100,6 +100,7 @@ static bool send_frame(uint8_t type, uint8_t stream, const void *data, size_t le
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     ESP_LOGW(TAG, "phone stopped taking data");
+    s_trusted = s_internet = false; // the end of the connection can take 20 s to arrive
     ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
     return false;
 }
@@ -211,10 +212,11 @@ static void watch_signal(void)
     if (of != s_conn) { // new connection
         of = s_conn;
         average = now;
-        s_near = now > -88;
+        s_near = now > -80;
     }
     average += (now - average) / 8;
-    bool near = average > (s_near ? -92 : -85);
+    // Wide apart: a phone at the edge of its range must not switch Wi-Fi off and on.
+    bool near = average > (s_near ? -90 : -80);
     if (near != s_near) ESP_LOGI(TAG, "phone is %s (%d dBm)", near ? "near" : "far", (int)average);
     s_near = near;
 }
@@ -282,7 +284,7 @@ static void tunnel_task(void *arg)
                 FD_SET(s_streams[i].sock, &set);
                 if (s_streams[i].sock > top) top = s_streams[i].sock;
             }
-        struct timeval wait = {.tv_usec = top == server ? 200000 : busy ? 10000 : 50000};
+        struct timeval wait = {.tv_usec = top == server ? ui_pause(200) * 1000 : busy ? 10000 : ui_locked() ? 150000 : 50000};
         if (select(top + 1, &set, NULL, NULL, &wait) < 0) FD_ZERO(&set);
         for (int i = 0; i < STREAMS; i++) {
             if (s_streams[i].sock < 0) continue;
@@ -573,6 +575,7 @@ static void advertise(void)
     bool wanted = pairing_allowed();
     // Being visible costs Wi-Fi dearly, so there it is for 3 of every 15 seconds.
     if (!wanted && ble_phone_count()) wanted = !net_connected() || esp_timer_get_time() / 1000000 % 15 < 3;
+    if (net_hurry()) wanted = false;
     if (wanted == ble_gap_adv_active()) return;
     if (!wanted) {
         ble_gap_adv_stop();

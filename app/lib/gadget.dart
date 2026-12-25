@@ -371,6 +371,8 @@ class Gadget extends ChangeNotifier {
     }
   }
 
+  bool _lookAgain = false;
+
   Future<void> _setUp() async {
     final target = id;
     if (_settingUp || target == null) return;
@@ -382,7 +384,14 @@ class Gadget extends ChangeNotifier {
       } on Object {
         // The system chose one already.
       }
-      await UniversalBle.discoverServices(target);
+      // Android remembers what a paired device offers. When what it remembers is
+      // broken, every try fails the same way, so after a failure it looks again.
+      await UniversalBle.discoverServices(
+        target,
+        platformConfig: DiscoverServicesPlatformConfig(
+          android: AndroidDiscoverServicesOptions(clearGattCache: _lookAgain),
+        ),
+      );
       if (Platform.isAndroid && await UniversalBle.isPaired(target) != true) {
         await UniversalBle.pair(target, timeout: const Duration(seconds: 60));
       }
@@ -399,9 +408,11 @@ class Gadget extends ChangeNotifier {
       );
       state = GadgetState((await _link!.call('state'))['state'] as Map<String, dynamic>);
       await _lend();
+      _lookAgain = false;
       _to(Phase.ready);
       _syncBackground();
     } on Object {
+      _lookAgain = true;
       _dropLink();
       if (phase == Phase.connecting) rethrow;
       // Dropping the connection lets the system start over from a clean one.

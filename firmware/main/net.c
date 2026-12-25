@@ -13,6 +13,7 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_coexist.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -110,6 +111,23 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+// A house can have several access points with one name, and the strongest is not
+// always one that works: in one, the main router answered 5 % of the pings and
+// its extender 65 %. So the one where Nod could not be reached is left alone
+// for a while, if there is another.
+static uint8_t s_bad[6];
+static int64_t s_bad_until;
+static volatile bool s_change;
+
+static const wifi_ap_record_t *access_point(const char *ssid, const uint8_t *not)
+{
+    for (int i = 0; i < s_seen_count; i++) // strongest first
+        if (!strcmp((char *)s_seen[i].ssid, ssid) && s_seen[i].rssi > -82 && memcmp(s_seen[i].bssid, not, 6)) return &s_seen[i];
+    return NULL;
+}
+
+void net_unreachable(void) { s_change = true; }
+
 static bool join(const net_t *n)
 {
     LOCK();
@@ -122,6 +140,15 @@ static bool join(const net_t *n)
     cfg.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     cfg.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    if (esp_timer_get_time() < s_bad_until) {
+        LOCK();
+        const wifi_ap_record_t *other = access_point(n->ssid, s_bad);
+        if (other) {
+            memcpy(cfg.sta.bssid, other->bssid, 6);
+            cfg.sta.bssid_set = true;
+        }
+        UNLOCK();
+    }
     esp_wifi_disconnect();
     vTaskDelay(pdMS_TO_TICKS(200));
     esp_wifi_set_config(WIFI_IF_STA, &cfg);
@@ -130,6 +157,12 @@ static bool join(const net_t *n)
         xEventGroupClearBits(s_bits, BIT_UP | BIT_LOST);
         if (esp_wifi_connect() != ESP_OK) break;
         up = xEventGroupWaitBits(s_bits, BIT_UP | BIT_LOST, pdFALSE, pdFALSE, pdMS_TO_TICKS(20000)) & BIT_UP;
+        if (!up && cfg.sta.bssid_set) { // rather the bad one than none
+            cfg.sta.bssid_set = false;
+            s_bad_until = 0;
+            esp_wifi_disconnect();
+            esp_wifi_set_config(WIFI_IF_STA, &cfg);
+        }
     }
     int why = s_last_reason;
     ESP_LOGI(TAG, "join: %s (reason %d)", up ? "ok" : "failed", up ? 0 : why);
@@ -182,40 +215,83 @@ static void join_any(void)
         if (join(&order[i])) return;
 }
 
-// With the phone's internet and no known Wi-Fi around, the Wi-Fi radio only
-// costs battery: it wakes up once a minute to look.
 // Bluetooth forces Wi-Fi's power saving mode on, and in that mode more than half
-// of the packets to the gadget got lost. Holding the radio open undoes that.
-static void stay_awake(bool on)
+// of the packets to the gadget got lost. Holding the radio open undoes that, but
+// costs a lot of battery: with the screen off, only while a request runs.
+static SemaphoreHandle_t s_awake_lock;
+static bool s_radio = true;
+static int s_holds;
+
+static void stay_awake(int change)
 {
     static bool is_on;
-    if (on == is_on) return;
-    is_on = on;
-    esp_err_t err = on ? esp_wifi_force_wakeup_acquire() : esp_wifi_force_wakeup_release();
-    if (err != ESP_OK) ESP_LOGW(TAG, "stay awake: %s", esp_err_to_name(err));
+    xSemaphoreTake(s_awake_lock, portMAX_DELAY);
+    s_holds += change;
+    bool on = s_radio && (s_holds > 0 || !ui_locked());
+    if (on != is_on) {
+        is_on = on;
+        esp_err_t err = on ? esp_wifi_force_wakeup_acquire() : esp_wifi_force_wakeup_release();
+        if (err != ESP_OK) ESP_LOGW(TAG, "stay awake: %s", esp_err_to_name(err));
+        esp_coex_preference_set(on && ui_locked() ? ESP_COEX_PREFER_WIFI : ESP_COEX_PREFER_BALANCE);
+    }
+    xSemaphoreGive(s_awake_lock);
 }
+
+void net_hold(bool on) { stay_awake(on ? 1 : -1); }
+bool net_hurry(void) { return s_radio && s_holds > 0 && ui_locked(); }
 
 static void radio(bool on)
 {
-    static bool is_on = true;
-    if (on == is_on) return;
-    is_on = on;
+    if (on == s_radio) return;
     ESP_LOGI(TAG, "Wi-Fi radio %s", on ? "on" : "resting");
     if (on) {
         esp_wifi_start();
-        stay_awake(true);
+        s_radio = true;
+        stay_awake(0);
     } else {
-        stay_awake(false);
+        s_radio = false;
+        stay_awake(0);
         esp_wifi_stop();
     }
+}
+
+// Even a resting radio keeps the chip from sleeping, so with the screen off for
+// a while it goes off between requests. Coming back skips the search.
+static volatile bool s_nap;
+void net_nap(bool on) { s_nap = on; }
+
+static bool rejoin(const wifi_ap_record_t *ap)
+{
+    wifi_config_t cfg;
+    bool known = false; // the owner may have removed it meanwhile
+    LOCK();
+    for (int i = 0; i < s_count; i++) known |= !strcmp(s_nets[i].ssid, (const char *)ap->ssid);
+    UNLOCK();
+    if (!known || !ap->primary || esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
+    cfg.sta.scan_method = WIFI_FAST_SCAN;
+    cfg.sta.channel = ap->primary;
+    memcpy(cfg.sta.bssid, ap->bssid, sizeof(cfg.sta.bssid));
+    cfg.sta.bssid_set = true;
+    esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    xEventGroupClearBits(s_bits, BIT_UP | BIT_LOST);
+    if (esp_wifi_connect() != ESP_OK) return false;
+    bool up = xEventGroupWaitBits(s_bits, BIT_UP | BIT_LOST, pdFALSE, pdFALSE, pdMS_TO_TICKS(10000)) & BIT_UP;
+    if (!up) return false;
+    LOCK();
+    strlcpy(s_current, (char *)ap->ssid, sizeof(s_current));
+    UNLOCK();
+    return true;
 }
 
 static void wifi_task(void *arg)
 {
     int64_t next = 0;
+    bool napping = false, visiting = false; // off; or back for one request
+    int misses = 0; // searches in a row without a network, with the screen off
+    wifi_ap_record_t ap = {0};
     cmd_t cmd;
     for (;;) {
-        if (xQueueReceive(s_cmds, &cmd, pdMS_TO_TICKS(500)) == pdTRUE) {
+        if (xQueueReceive(s_cmds, &cmd, pdMS_TO_TICKS(ui_pause(500))) == pdTRUE) {
             radio(true);
             switch (cmd.type) {
             case CMD_FORGET: {
@@ -257,9 +333,52 @@ static void wifi_task(void *arg)
             }
             continue;
         }
+        stay_awake(0); // the screen may have gone on or off
+        if (visiting && !s_nap && !ui_locked()) {
+            visiting = false;
+            net_hold(false);
+        }
         // The radio cannot serve both well: with Bluetooth active, Wi-Fi lost 30
         // to 80 % of its packets. So Wi-Fi rests for as long as the phone helps.
         bool phone_only = !s_setup && nod_phone_works();
+        if (s_nap && ui_locked() && !s_setup && (napping || net_connected())) {
+            if (visiting) net_hold(false);
+            visiting = false;
+            if (!napping) {
+                if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK) ap.primary = 0;
+                LOCK();
+                s_current[0] = 0;
+                UNLOCK();
+            }
+            if (!napping) net_hold(true); // for the whole visit when it comes back
+            napping = true;
+            radio(false);
+            continue;
+        }
+        if (napping) {
+            napping = false;
+            visiting = true;
+            next = 0;
+            if (!phone_only) {
+                radio(true);
+                if (rejoin(&ap) || rejoin(&ap)) continue;
+            }
+        }
+        if (s_change) {
+            s_change = false;
+            wifi_ap_record_t now;
+            LOCK();
+            bool other = net_connected() && esp_wifi_sta_get_ap_info(&now) == ESP_OK && access_point((char *)now.ssid, now.bssid);
+            UNLOCK();
+            if (other && !phone_only && !s_setup) {
+                ESP_LOGW(TAG, "Nod out of reach through ..%02x:%02x, trying another access point", now.bssid[4], now.bssid[5]);
+                memcpy(s_bad, now.bssid, 6);
+                s_bad_until = esp_timer_get_time() + 1800 * 1000000LL;
+                net_hold(true);
+                join_any();
+                net_hold(false);
+            }
+        }
         if (net_connected()) {
             next = 0;
             if (phone_only) radio(false);
@@ -276,13 +395,21 @@ static void wifi_task(void *arg)
             radio(false);
             continue;
         }
+        // Somebody is looking at it: do not make them wait for the slow search.
+        if (!ui_locked() && next > esp_timer_get_time() + 5000000) next = 0;
         // During setup, scanning would keep dropping the phone off our network.
         if (s_setup || (s_count && esp_timer_get_time() < next)) continue;
         if (s_count) {
             radio(true);
+            net_hold(true); // or it misses the answers of the router
             join_any();
+            net_hold(false);
         }
-        next = esp_timer_get_time() + 5000000;
+        // Away from every known network, searching is the biggest user of the battery.
+        misses = net_connected() || !ui_locked() ? 0 : misses + 1;
+        bool rest = misses >= 3;
+        if (rest) radio(false);
+        next = esp_timer_get_time() + (rest ? 60000000 : 5000000);
     }
 }
 
@@ -509,6 +636,7 @@ void net_start(void (*on_event)(const ui_event_t *evt))
 {
     s_emit = on_event;
     s_lock = xSemaphoreCreateMutex();
+    s_awake_lock = xSemaphoreCreateMutex();
     s_bits = xEventGroupCreate();
     s_cmds = xQueueCreate(6, sizeof(cmd_t));
     load();
@@ -525,7 +653,7 @@ void net_start(void (*on_event)(const ui_event_t *evt))
     ESP_ERROR_CHECK(esp_wifi_start());
     // Wi-Fi and Bluetooth share one radio, which rules out WIFI_PS_NONE.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
-    stay_awake(true);
+    stay_awake(0);
     xTaskCreate(wifi_task, "net", 5120, NULL, 4, NULL);
 }
 

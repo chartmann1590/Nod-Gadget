@@ -11,6 +11,11 @@
 
 esp_err_t audio_init(void);
 
+// Microphones, speaker and amplifier are off while nothing needs them. All of
+// the functions below switch them on; audio_wake() does so ahead of time.
+void audio_wake(void);
+void audio_rest(void); // does nothing while recording or playing
+
 // Push-to-talk capture into PSRAM, up to 60 s.
 esp_err_t audio_record_start(void);
 bool audio_record_full(void);
@@ -29,4 +34,4 @@ bool audio_playing(void);
 
 void audio_set_volume(int percent);
 void audio_blip(void); // short sample at the current volume
-void audio_beep(void); // Find Me, always loud; blocks for ~0.6 s
+bool audio_beep(void); // Find Me, always loud; blocks for ~0.6 s

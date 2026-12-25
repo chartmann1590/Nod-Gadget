@@ -5,11 +5,16 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_lcd_co5300.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_touch_cst9217.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_pm.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static const char *TAG = "board";
 static i2c_master_bus_handle_t s_i2c_bus;
@@ -32,6 +37,9 @@ i2c_master_bus_handle_t board_i2c_bus(void)
 {
     return s_i2c_bus;
 }
+
+static esp_lcd_panel_handle_t s_panel;
+static esp_lcd_panel_io_handle_t s_panel_io;
 
 esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
                              esp_lcd_panel_io_handle_t *out_io,
@@ -100,11 +108,71 @@ esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
     esp_lcd_touch_handle_t touch = NULL;
     ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_cst9217(touch_io, &touch_config, &touch));
 
+    s_panel = panel;
+    s_panel_io = io;
     *out_panel = panel;
     *out_io = io;
     *out_touch = touch;
     ESP_LOGI(TAG, "display + touch ready");
     return ESP_OK;
+}
+
+// The panel driver's own sleep also cuts the chip off completely, and coming back
+// from that takes most of a second. This is the ordinary sleep.
+static int64_t s_panel_slept, s_panel_woke;
+
+static void panel_command(int cmd) { esp_lcd_panel_io_tx_param(s_panel_io, 0x02 << 24 | cmd << 8, NULL, 0); }
+
+static void wait_since(int64_t when, int ms)
+{
+    int64_t left = when + ms * 1000 - esp_timer_get_time();
+    if (left > 0) vTaskDelay(pdMS_TO_TICKS(left / 1000 + 1));
+}
+
+void board_screen_sleep(void)
+{
+    esp_lcd_panel_disp_on_off(s_panel, false);
+    wait_since(s_panel_woke, 120);
+    panel_command(LCD_CMD_SLPIN);
+    s_panel_slept = esp_timer_get_time();
+}
+
+void board_screen_wake(void)
+{
+    wait_since(s_panel_slept, 120);
+    panel_command(LCD_CMD_SLPOUT);
+    s_panel_woke = esp_timer_get_time();
+    vTaskDelay(pdMS_TO_TICKS(10));
+}
+
+void board_screen_show(void)
+{
+    wait_since(s_panel_woke, 120);
+    esp_lcd_panel_disp_on_off(s_panel, true);
+}
+
+// Called with the screen's lock held, so never by two tasks at once.
+void board_power_save(bool on)
+{
+    static esp_pm_lock_handle_t speed, awake;
+    static bool saving;
+    if (!speed) {
+        ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "screen", &speed));
+        ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "screen", &awake));
+        esp_pm_lock_acquire(speed);
+        esp_pm_lock_acquire(awake);
+        esp_pm_config_t cfg = {.max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ, .min_freq_mhz = 40, .light_sleep_enable = true};
+        ESP_ERROR_CHECK(esp_pm_configure(&cfg));
+    }
+    if (on == saving) return;
+    saving = on;
+    if (on) {
+        esp_pm_lock_release(speed);
+        esp_pm_lock_release(awake);
+    } else {
+        esp_pm_lock_acquire(speed);
+        esp_pm_lock_acquire(awake);
+    }
 }
 
 // ---- AXP2101 power chip: battery gauge and PWR key ----
@@ -159,6 +227,13 @@ void board_power_dump(void)
         bool ok = axp_xfer(&regs[i], 1, &v);
         ESP_LOGI(TAG, "power chip %02X = %02X%s", regs[i], v, ok ? "" : " (no answer)");
     }
+}
+
+// Saving power upsets the USB port, and with a cable in there is no need to.
+bool board_usb_power(void)
+{
+    uint8_t status;
+    return axp_xfer((uint8_t[]){0x00}, 1, &status) && status & 0x20;
 }
 
 bool board_usb_weak(void)

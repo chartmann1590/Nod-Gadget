@@ -57,6 +57,16 @@ esp_err_t board_display_init(esp_lcd_panel_handle_t *out_panel,
                              esp_lcd_panel_io_handle_t *out_io,
                              esp_lcd_touch_handle_t *out_touch);
 
+// The screen's own sleep. Waking takes about 0.12 s and forgets the picture:
+// call board_screen_wake(), draw everything, then board_screen_show().
+void board_screen_sleep(void);
+void board_screen_wake(void);
+void board_screen_show(void);
+
+// The processor slows down and sleeps whenever nothing is running, but only
+// while this is on. Off (the start) keeps it at full speed.
+void board_power_save(bool on);
+
 // Battery percentage 0..100 from the AXP2101, or -1 when unavailable.
 int board_battery_percent(void);
 
@@ -65,6 +75,7 @@ bool board_charging(void);
 // USB is plugged in but its voltage sags: a weak port, hub or cable. The
 // charger holds back then, and the battery may not gain anything.
 bool board_usb_weak(void);
+bool board_usb_power(void); // a cable gives power
 // Log the power chip's raw state (test console).
 void board_power_dump(void);
 

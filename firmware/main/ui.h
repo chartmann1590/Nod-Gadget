@@ -61,6 +61,8 @@ void ui_turn_error(const char *text);
 
 void ui_approval_result(const char *id, bool sent);
 void ui_findme(const char *command_id); // NULL ends it
+void ui_save_power(void); // now and then: sleep between tasks when locked and on battery
+int ui_pause(int ms); // how long to wait: ms, or with the screen off until the next beat for all
 void ui_lock(void); // pocket mode: screen off, touch ignored
 void ui_wake(void); // only ever from a physical button
 void ui_powering_off(void);
