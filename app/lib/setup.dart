@@ -75,7 +75,7 @@ class _FindPageState extends State<FindPage> {
         const SizedBox(height: 8),
         Text(
           connecting
-              ? 'Your phone asks for the six digits on the gadget’s screen.'
+              ? 'Your phone asks for the six digits on the gadget’s screen. If it does not, look in the phone’s notifications.'
               : 'Turn the gadget on and keep it close. If you have used it before, open Settings on it, then Phone app.',
           style: text.bodyLarge?.copyWith(color: muted),
         ),
