@@ -40,6 +40,28 @@ model, and the hinge swing was collision-tested in CAD at 45/90/135/
   `charging-case-open-gadget.png`, `charging-case-open-empty.png`,
   combined plate `charging-case-plates.png`
 
+## Sliced and ready on the printer (Dec 26, 2026 — NOT started)
+
+`nod-gadget-case.gcode` is loaded in the **nod-gadget-case** folder
+on OctoPrint (the Da Vinci's Pi), all three parts on one 200x200
+plate (base left, lid flipped roof-down right, pin across the back),
+sliced with Charles's proven Da Vinci ABS profile
+(`charles-abs-raft.ini`: 240 C nozzle / 100 C bed, 0.3 mm layers,
+3-layer raft, 4 perimeters, 20% gyroid, his start/end code):
+**2 h 14 m, 17.1 g ABS.** PrusaSlicer-format thumbnails (32x32 +
+220x124, rendered from the plate) are embedded in the file — the
+toolpaths were verified byte-identical with the thumbnails stripped
+back out, and the thumbnail OctoPrint serves was MD5-checked against
+the render. Plate bounds x 27.8–175.2, y 27.6–158.3 (raft included
+in the margins). **The job is staged only; nothing has been
+printed.**
+
+Note: the Slicer Thumbnails plugin on the Pi was broken (crashed on
+every upload — `octoprint.util.comm` never imported after an
+OctoPrint update). Fixed Dec 26 with a one-line import patch
+(backup: `__init__.py.bak-sakura-20261226` beside the plugin) and an
+OctoPrint restart; extraction verified working on this file.
+
 ## Printing notes
 
 - PETG or PLA, 0.4 nozzle, 0.2 layers. Base prints as modeled
