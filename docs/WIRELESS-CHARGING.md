@@ -1,0 +1,96 @@
+# Wireless charging for the Nod Gadget — parts + wiring plan
+
+Goal: charge the Waveshare ESP32-S3-Touch-AMOLED-1.75C by dropping it on
+a standard Qi pad. The board has NO wireless charging built in — charging
+is USB-C into the AXP2101 PMIC, which charges the 3.7 V cell on the
+MX1.25 connector. This mod adds a Qi receiver whose 5 V output feeds the
+same VBUS line the USB-C port feeds, so the AXP2101 charges the battery
+exactly as if the cable were plugged in. No firmware change.
+
+## The two traps
+
+1. **The case is CNC aluminum.** Qi is a magnetic field; a coil inside
+   the case barely couples and mostly heats the case. The coil MUST sit
+   outside the metal — this plan sticks it on the back cover.
+2. **Most cheap "wireless charging modules" are not Qi.** The common
+   XKT-3168/XKT-412 pairs are a proprietary always-on resonant link: a
+   Qi pad will not power that receiver (the pad pings, gets no Qi
+   answer, and stops), and that transmitter won't charge Qi devices.
+   If you want to use normal Qi pads (or a MagSafe puck), the receiver
+   must be a real Qi receiver — the BQ51013B-based module below. (The
+   XKT pair only makes sense if you also build its matched transmitter
+   into a custom dock.)
+
+## Parts
+
+| # | Part | Spec | Notes |
+|---|------|------|-------|
+| 1 | Adafruit Universal Qi Wireless Receiver Module (PID 1901) | Regulated 5 V / 500 mA out, solder pads V+ and GND. Coil 41 x 29 mm on a 48 x 32 mm ferrite shield sticker; driver PCB 19 x 12 mm. (Adafruit has revised the receiver IC over the years — BQ51013B originally, current DigiKey stock lists an IP6833; all revisions are true Qi receivers with the same 5 V/500 mA solder-terminal output.) | **In stock at DigiKey, $14.95** (checked Dec 26, 2026): https://www.digikey.com/en/products/detail/adafruit-industries-llc/1901/5629432 — out of stock at Adafruit itself. This is THE part; substitutes must be true-Qi receiver boards with solderable 5 V output |
+| 2 | Any standard Qi transmitter pad — specced: Anker 313 Wireless Charger (Pad), A2503 | 5 W mode is what the receiver uses; USB-powered | **$18.99 at Anker** (checked Dec 26, 2026): https://www.anker.com/products/a2503 — any other standard Qi pad works too, and a MagSafe puck works as a plain Qi source, just without magnetic snap (see step 5 note) |
+| 3 | SS14 (or 1N5819) Schottky diode, 1 pc | 1 A, 40 V | Recommended, in series with the receiver's V+ line: isolates the receiver from the USB port so the pad and a plugged-in cable never fight, and the pad can't back-feed out the USB-C port. Costs ~0.3 V — VBUS sees ~4.7 V, which the AXP2101 charges from happily. **$0.44 at DigiKey**, same order as the receiver: https://www.digikey.com/en/products/detail/onsemi/SS14/965474 |
+| — | Bench consumables | 30 AWG silicone wire (red/black), Kapton tape, thin double-sided adhesive tape, heat shrink | No buy link — standard bench stock |
+
+## Placement (Charles's call, Dec 26)
+
+- **Coil: OUTSIDE** the case, stuck on the back cover.
+- **Receiver PCB: INSIDE** the case. It's 19 x 12 x 1.3 mm — small
+  enough to Kapton-tape to the inside face of the back cover or on top
+  of the battery. Check clearance before closing: if it fouls the
+  battery or the speaker, the inside of the back cover is the spot.
+  Only the coil's two thin leads cross the case wall.
+
+## Wiring
+
+```
+Qi coil (outside back cover, shield sticker against the case, coil out)
+   |  (coil leads pass through the back-cover seam / edge notch)
+receiver PCB (INSIDE the case, Kapton-taped down)
+   |  V+ ----[SS14 diode, band toward the board]----> VBUS pad at USB-C connector
+   |  GND ------------------------------------------> GND (USB-C shell tab or any GND pad)
+```
+
+- Solder V+ (through the diode) to the **VBUS net at the USB-C
+  connector** — the connector's VBUS pins, or follow the VBUS trace to
+  its first pad/via. Solder GND to the connector's shell tab (largest,
+  easiest pad on the board) or any ground pad.
+- **Verify before powering the coil:** with a USB cable plugged in,
+  meter continuity from the USB-C VBUS pin to your solder point, and
+  confirm 5 V there. Meter the receiver on a pad by itself first too:
+  4.8–5.2 V across V+/GND before it's connected to the board.
+- Never connect the receiver output to the battery connector or the
+  battery side of the AXP2101. VBUS is the only correct entry point —
+  the AXP2101 does the actual battery charging.
+
+## Assembly
+
+1. Open the back cover (Waveshare has a battery-install video showing
+   the cover screws). Unplug the battery while soldering.
+2. Stick the receiver's shield sticker + coil centered on the OUTSIDE
+   of the back cover. Center matters: the pad's coil has to line up
+   with it — the gadget charges lying on its BACK (screen up), coil
+   against the pad. The outside stack is just the 0.5 mm coil sticker,
+   so it sits nearly flat.
+3. Kapton-tape the receiver PCB INSIDE the case (inside face of the
+   back cover, or on top of the battery if clearance allows — test-fit
+   the cover before soldering anything). The diode goes right at the
+   PCB's V+ pad.
+4. The coil's two leads pass from the outside coil to the inside PCB
+   through the back-cover seam at the cover's edge. The seam may pinch
+   them — a ~1.5 mm notch filed in the cover's edge lip gives a clean,
+   strain-free pass. (Fallback: two 1 mm holes drilled in the back
+   cover near the edge.) Then run 30 AWG from the PCB to the USB-C
+   connector inside, leaving slack so the cover can come off again.
+5. Optional alignment aid: the gadget's back is ~57 mm across — a
+   standard MagSafe magnet ring (~56 mm OD) is the size of the whole
+   back, so skip the ring. Just center the coil on the pad's mark.
+6. Reconnect the battery, close up, meter VBUS on the pad before the
+   first full charge.
+
+## Expectations
+
+- 5 V / 500 mA max from the receiver: the ~500 mAh cell charges in
+  roughly 1.5–2 h wirelessly. This is an overnight / on-the-desk mod,
+  not a fast charge.
+- One power source at a time as a habit (pad OR cable), diode or not.
+- The Nod firmware already reports battery % over heartbeat, so charge
+  state is visible on the Devices page with no changes.
