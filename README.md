@@ -1,6 +1,6 @@
 # Nod Gadget
 
-**[Website](https://chartmann1590.github.io/Nod-Gadget/)** | [Setup guide](https://chartmann1590.github.io/Nod-Gadget/guide/) | [FAQ](https://chartmann1590.github.io/Nod-Gadget/faq/)
+**[Website](https://chartmann1590.github.io/Nod-Gadget/)** | [Tutorials](https://chartmann1590.github.io/Nod-Gadget/tutorials/) | [Setup guide](https://chartmann1590.github.io/Nod-Gadget/guide/) | [FAQ](https://chartmann1590.github.io/Nod-Gadget/faq/)
 
 A pocket voice remote for your own [Nod](https://github.com/n8n-io/nod)
 server. Hold the top button, talk, let go. Nod's answer appears on the round
@@ -12,15 +12,17 @@ including the 1.75 without the C, are wired differently and will not work.
 - Talk to Nod or to one of your bots, and see what you said and what it answers
 - Approve or deny what Nod asks permission for (it respects Nod's auto-approve)
 - See your tasks and schedules, and what Nod is waiting to hear from you
-- Ring the gadget when it is lost
-- Pocket mode: the screen only wakes with the top button
+- Find it again: ring it from Nod or your phone, or let the phone app show you the way
+- Pocket mode: with the screen off, touch is off too and only the top button wakes it.
+  The gadget sleeps between checks to save its battery
 - Online over Wi-Fi, or over Bluetooth through a phone app
 - No account and no cloud of ours: the gadget talks to your server only
 
 ## Set it up
 
 You need a self-hosted Nod server that runs from its source code, the gadget,
-and a USB data cable. **[The setup guide](docs/SETUP.md) explains every step.**
+and a USB data cable. **[The setup guide](docs/SETUP.md) explains every step**, and the
+[tutorials](https://chartmann1590.github.io/Nod-Gadget/tutorials/) show it with pictures.
 In short:
 
 ### 1. Give Nod an address the gadget can reach
@@ -36,6 +38,9 @@ On the computer that runs Nod, with your own folder and address:
 git clone https://github.com/chartmann1590/Nod-Gadget.git
 sh Nod-Gadget/nod-server/add-gadget.sh ~/nod https://nod.example.com
 ```
+
+It fits Nod 0.11.4 and Nod's source of December 26, 2026. If yours is different and
+does not match, the script says so and changes nothing.
 
 ### 3. Install the firmware
 
@@ -66,8 +71,14 @@ and everything else are in Settings on the gadget.
 Optional. The app in [`app/`](app) (Android and iPhone, built with Flutter)
 connects over Bluetooth. It shows the gadget's battery and status, changes its
 settings, updates its firmware, and lends it the phone's internet, so that it
-works away from Wi-Fi without a hotspot. It can also save where
-the gadget was when your phone lost it. The gadget's connection to Nod is encrypted from end to end, so the
+works away from Wi-Fi without a hotspot.
+
+**Show me the way** in the app helps you find a lost gadget. In Bluetooth reach, a
+ring fills up as you get closer, and after you turn around once an arrow shows the
+likely direction. Out of reach, it leads you to where your phone last had it, if you
+switched on saving that place.
+
+The gadget's connection to Nod is encrypted from end to end, so the
 app cannot read your messages. See
 [the guide](docs/SETUP.md#5-the-phone-app-optional).
 

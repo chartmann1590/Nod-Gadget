@@ -144,11 +144,12 @@ address). `Device token required` is the right answer.
 
 ### If the add-on does not fit
 
-The add-on was made for **Nod 0.11.4**. Nod changes quickly, and a later version,
-or your own changes, can touch the same lines. An older Nod: update it first. A
-newer Nod, or your own changes:
+The add-on fits **Nod 0.11.4** and Nod's source of **December 26, 2026** (commit
+`390e9c1`). Nod changes quickly, and a later version, or your own changes, can
+touch the same lines. An older Nod: update it first. A newer Nod, or your own
+changes:
 
-- use the version it was made for: `git checkout nod-v0.11.4` in the Nod folder.
+- use a version that it fits: `git checkout nod-v0.11.4` in the Nod folder.
   Only on a new server: do not take a Nod that has already run back to an older
   version, because its data may be newer; or
 - see if this repository has a newer add-on: `git pull` in `Nod-Gadget`; or
@@ -252,8 +253,8 @@ look around that spot. The location stays on your phone.
 - Out of reach, an arrow leads to the saved location and shows how far it is.
 
 To save its battery, the gadget asks Nod for news only every 40 seconds or so once its
-screen has been off for five minutes. **Find Me** in Nod can take about a
-minute to start. **Ring my gadget** in the app rings within seconds.
+screen has been off for five minutes. **Find Me** in Nod can take a
+minute or two to start. **Ring my gadget** in the app rings within seconds.
 
 Good to know:
 
@@ -290,6 +291,9 @@ sh Nod-Gadget/nod-server/add-gadget.sh ~/nod
 ```
 
 Your gadgets stay paired.
+
+**Only the add-on:** `git pull` in the `Nod-Gadget` folder, then run the script again.
+It replaces the older add-on by itself.
 
 ## 7. When something does not work
 

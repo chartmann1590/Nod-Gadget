@@ -7,7 +7,7 @@
 // to this page, with the same tokens as Channels/Apps.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Loading, Notice } from '../ui/ui';
-import { MapPin, Shuffle, Smartphone } from '../ui/icons';
+import { AutoIcon, GadgetIcon, PlaceIcon } from '../ui/gadget-icons';
 import './devices.css';
 
 interface GadgetDevice {
@@ -169,7 +169,7 @@ export function Devices() {
 
       <section className="devices-pair" aria-labelledby="devices-pair-title">
         <div className="devices-pair-icon" aria-hidden="true">
-          <Smartphone size={22} />
+          <GadgetIcon size={22} />
         </div>
         <div className="devices-pair-copy">
           <h2 id="devices-pair-title">Pair a Nod Gadget</h2>
@@ -235,7 +235,7 @@ export function Devices() {
         ) : devices.length === 0 ? (
           <div className="empty-state devices-empty">
             <span className="devices-empty-icon" aria-hidden="true">
-              <Smartphone size={26} />
+              <GadgetIcon size={26} />
             </span>
             <h2>No gadgets paired yet</h2>
             <p>Pair your Nod Gadget with the button above and it will show up here.</p>
@@ -245,7 +245,7 @@ export function Devices() {
             {devices.map((device) => (
               <li key={device.id} className="devices-card">
                 <span className="devices-card-icon" aria-hidden="true">
-                  <Smartphone size={20} />
+                  <GadgetIcon size={20} />
                 </span>
                 <div className="devices-card-main">
                   <p className="devices-card-name">
@@ -271,7 +271,7 @@ export function Devices() {
                   onClick={() => void findMe(device)}
                   disabled={pinged === device.id}
                 >
-                  <MapPin size={14} aria-hidden="true" />
+                  <PlaceIcon size={14} />
                   {pinged === device.id ? 'Ping sent' : 'Find Me'}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)}>
@@ -344,7 +344,7 @@ export function Devices() {
         <ul className="devices-agents-grid">
           <li className="devices-agent">
             <span className="devices-agent-avatar devices-agent-auto" aria-hidden="true">
-              <Shuffle size={22} />
+              <AutoIcon size={22} />
             </span>
             <p className="devices-agent-name">Auto</p>
             <p className="devices-agent-job">Nod routes each request to the right agent.</p>

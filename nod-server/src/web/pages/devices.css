@@ -4,7 +4,11 @@
    raised surfaces, quiet secondary borders, dialog-radius cards,
    brand-pink accent, tertiary small-caps group headings. */
 
+/* Nod 0.11.4 and later versions name these colors differently. */
 .devices-page {
+  --gadget-border: var(--color-border-secondary, var(--border));
+  --gadget-card: var(--color-bg-raised, var(--surface-raised));
+  --gadget-control: var(--control, var(--color-bg-subtle));
   container-type: inline-size;
 }
 
@@ -16,9 +20,9 @@
   gap: 16px;
   flex-wrap: wrap;
   padding: 24px;
-  border: 1px solid var(--color-border-secondary);
+  border: 1px solid var(--gadget-border);
   border-radius: var(--dialog-radius);
-  background: var(--color-bg-raised);
+  background: var(--gadget-card);
 }
 
 .devices-pair-icon {
@@ -39,7 +43,7 @@
 
 .devices-pair-copy h2 {
   margin: 0;
-  font-size: var(--text-body);
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.4;
 }
@@ -47,7 +51,7 @@
 .devices-pair-copy p {
   margin: 4px 0 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -55,14 +59,14 @@
   flex-basis: 100%;
   margin-top: 8px;
   padding-top: 24px;
-  border-top: 1px solid var(--color-border-secondary);
+  border-top: 1px solid var(--gadget-border);
   text-align: center;
 }
 
 .devices-code-label {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-control);
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -95,7 +99,7 @@
   align-items: baseline;
   gap: 12px;
   color: var(--color-text-secondary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -117,7 +121,7 @@
 .devices-code-note {
   margin: 16px 0 8px;
   color: var(--color-text-tertiary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -130,7 +134,7 @@
 .devices-group > h2 {
   margin: 0 0 16px;
   color: var(--color-text-tertiary);
-  font-size: var(--text-control);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -138,7 +142,7 @@
 .devices-note {
   margin: 16px 0 0;
   color: var(--color-text-tertiary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -213,9 +217,9 @@
   align-items: center;
   gap: 16px;
   padding: 20px 24px;
-  border: 1px solid var(--color-border-secondary);
+  border: 1px solid var(--gadget-border);
   border-radius: var(--dialog-radius);
-  background: var(--color-bg-raised);
+  background: var(--gadget-card);
 }
 
 .devices-card-icon {
@@ -240,7 +244,7 @@
   flex-wrap: wrap;
   gap: 10px;
   margin: 0;
-  font-size: var(--text-control);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -251,7 +255,7 @@
   gap: 6px;
   padding: 2px 10px;
   border-radius: var(--radius-full);
-  background: var(--control);
+  background: var(--gadget-control);
   color: var(--color-text-secondary);
   font-size: 12px;
   font-weight: 500;
@@ -277,7 +281,7 @@
 .devices-card-meta {
   margin: 2px 0 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -290,9 +294,9 @@
 
 .devices-empty {
   padding: 48px 16px;
-  border: 1px solid var(--color-border-secondary);
+  border: 1px solid var(--gadget-border);
   border-radius: var(--dialog-radius);
-  background: var(--color-bg-raised);
+  background: var(--gadget-card);
 }
 
 .devices-empty-icon {
@@ -318,9 +322,9 @@
 
 .devices-agent {
   padding: 20px;
-  border: 1px solid var(--color-border-secondary);
+  border: 1px solid var(--gadget-border);
   border-radius: var(--dialog-radius);
-  background: var(--color-bg-raised);
+  background: var(--gadget-card);
 }
 
 .devices-agent-avatar {
@@ -344,7 +348,7 @@
 
 .devices-agent-name {
   margin: 12px 0 0;
-  font-size: var(--text-control);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -352,7 +356,7 @@
 .devices-agent-job {
   margin: 2px 0 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-control);
+  font-size: 14px;
   line-height: 1.55;
 }
 

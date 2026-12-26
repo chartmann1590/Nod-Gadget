@@ -36,8 +36,10 @@ With the phone app, the gadget uses your phone's internet over Bluetooth. You do
 
 ## In your pocket
 
-Switch on **Pocket mode** in the gadget's settings. The touch screen then stays off until you press the top button.
+When the screen goes off, the touch screen is off too, so nothing happens by accident. Press the top button to wake it. **Screen off after** in the gadget's settings sets how long that takes, or press the bottom button to do it right away.
+
+With the screen off, the gadget also saves its battery. It sleeps between checks, and after five minutes it asks Nod for news only every 40 seconds or so.
 
 ## Lost it?
 
-Make it ring: **Ring my gadget** in the app, or **Find Me** under Devices in Nod, which can take up to a minute to start. **Show me the way** in the app leads you to it: it shows how close you are, and an arrow after you turn around once.
+Make it ring: **Ring my gadget** in the app, or **Find Me** under Devices in Nod, which can take a minute or two to start. **Show me the way** in the app leads you to it: it shows how close you are, and an arrow after you turn around once.

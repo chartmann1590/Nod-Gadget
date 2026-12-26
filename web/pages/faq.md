@@ -12,6 +12,9 @@ No. You buy the display from Waveshare or a shop that carries it, and install No
 ## What does it cost? *
 Nod Gadget is free and open source, under the MIT License. You pay for the display, and for whatever your Nod server uses, such as the AI model and voice provider you chose there.
 
+## How does it save its battery?
+When the screen is off and the gadget is not on a cable, its chip sleeps between checks. After five minutes it also asks Nod for news less often, about every 40 seconds. How long a charge lasts depends on your battery, how much you use it and how good its Wi-Fi is.
+
 ## Is it always listening? *
 No. There is no wake word. It records only while you hold the top button or the button on the screen.
 
@@ -49,7 +52,7 @@ No. You download it from the Devices page of your own Nod server. After that, it
 Your Nod server gets your recording, and passes it to the voice and AI providers that you set up in Nod. Nothing goes to the makers of Nod Gadget. The [privacy policy](/privacy/) has the details.
 
 ## What if I lose it?
-Make it ring from Nod or the phone app. The app can also show where your phone was when it lost the gadget, if you switched that on. If it is gone for good, remove it under Devices in Nod. Its key stops working at once.
+Make it ring with **Find Me** in Nod, which can take a minute or two to start, or with the phone app, which rings it within seconds when you are near. **Show me the way** in the app shows how close you are and the likely direction. Out of Bluetooth reach, it leads to where your phone last had the gadget, if you switched on saving that place. If it is gone for good, remove it under Devices in Nod. Its key stops working at once.
 
 ## Can it do things without asking me?
 It follows the rules of your Nod server. If Nod asks for permission, the gadget shows what it wants to do, and you approve or deny it. If you switched on auto-approve in Nod, that applies to requests from the gadget as well.

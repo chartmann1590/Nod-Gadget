@@ -31,11 +31,22 @@ restart() {
   say "Building and restarting Nod. The first time takes a few minutes..."
   (cd "$host" && docker compose up -d --build --wait server)
 }
-added() { git apply --reverse --check "$patch" 2>/dev/null; }
+# Which add-on is in Nod now: this one, or an older one from this repository's history?
+old=$(mktemp)
+trap 'rm -f "$old"' EXIT
+added() {
+  cp "$patch" "$old"
+  git apply --reverse --check "$old" 2>/dev/null && return
+  for commit in $(git -C "$here" log --format=%H -- nod-gadget.patch 2>/dev/null); do
+    git -C "$here" show "$commit:./nod-gadget.patch" >"$old" 2>/dev/null || continue
+    git apply --reverse --check "$old" 2>/dev/null && return
+  done
+  return 1
+}
 
 if [ "${2:-}" = --undo ]; then
   added || stop "the gadget add-on is not in this folder, or its files were changed since."
-  git apply --reverse "$patch"
+  git apply --reverse "$old"
   rm -rf "$app"
   restart
   say "Done. Gadget support is gone from Nod."
@@ -53,11 +64,18 @@ printf '%s' "$address" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?$' ||
   stop "\"$address\" is not a plain address. It should look like https://nod.example.com"
 case "$address" in http://*) say "Note: http:// is not encrypted. Only use it inside your home network." ;; esac
 
-if added; then
+if added && cmp -s "$old" "$patch"; then
   say "The gadget add-on is already there."
 else
-  git apply --check "$patch" 2>/dev/null ||
-    stop "this version of Nod does not match the add-on (made for Nod 0.11.4), so nothing was changed. See \"If the add-on does not fit\" in docs/SETUP.md."
+  older=
+  if added; then
+    older=yes
+    git apply --reverse "$old"
+  fi
+  if ! git apply --check "$patch" 2>/dev/null; then
+    [ -z "$older" ] || (umask 022 && git apply "$old")
+    stop "this version of Nod does not match the add-on (made for Nod 0.11.4 and the source of December 26, 2026), so nothing was changed. See \"If the add-on does not fit\" in docs/SETUP.md."
+  fi
   (umask 022 && git apply "$patch")
   say "Added the gadget files."
 fi

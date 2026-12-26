@@ -595,7 +595,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/server/access.ts b/src/server/access.ts
-index d2dd8396..482e8411 100644
+index d2dd8396375fee76fc01f766534b344e24d7dbbb..482e841102061f04696986088d26d40ee835c99b 100644
 --- a/src/server/access.ts
 +++ b/src/server/access.ts
 @@ -2,6 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -649,7 +649,7 @@ index d2dd8396..482e8411 100644
        let requested: URL;
        try {
 diff --git a/src/server/app.ts b/src/server/app.ts
-index a78c67d6..8217f77a 100644
+index a78c67d679411cffdc207832203ed5718ff2211a..8217f77abba800830e25d9a086dae8512a3b042a 100644
 --- a/src/server/app.ts
 +++ b/src/server/app.ts
 @@ -32,6 +32,7 @@ import {
@@ -678,7 +678,7 @@ index a78c67d6..8217f77a 100644
      await pool.query('SELECT 1');
      return { ok: true };
 diff --git a/src/server/composition.ts b/src/server/composition.ts
-index 74ff05bd..beb5a3d8 100644
+index 74ff05bd9e4f006aed13ab1de459bb2d140746e1..beb5a3d8cf5eddfb356f3039c6c6e7ff503dee72 100644
 --- a/src/server/composition.ts
 +++ b/src/server/composition.ts
 @@ -83,6 +83,7 @@ import type { MemoryCurator } from '../ports/memory-curator.ts';
@@ -699,7 +699,7 @@ index 74ff05bd..beb5a3d8 100644
      taskLedger: tasks.read,
 diff --git a/src/server/gadget-audio.ts b/src/server/gadget-audio.ts
 new file mode 100644
-index 00000000..39edf957
+index 0000000000000000000000000000000000000000..39edf9572e44f50e8a8a49fd2cf2e332b365a5d7
 --- /dev/null
 +++ b/src/server/gadget-audio.ts
 @@ -0,0 +1,89 @@
@@ -794,7 +794,7 @@ index 00000000..39edf957
 +}
 diff --git a/src/server/gadget-url.ts b/src/server/gadget-url.ts
 new file mode 100644
-index 00000000..e90ea669
+index 0000000000000000000000000000000000000000..e90ea6692e2d85d684dbe53dd5fc5fa0fa727cc9
 --- /dev/null
 +++ b/src/server/gadget-url.ts
 @@ -0,0 +1,10 @@
@@ -810,7 +810,7 @@ index 00000000..e90ea669
 +}
 diff --git a/src/server/gadget.ts b/src/server/gadget.ts
 new file mode 100644
-index 00000000..a5ccc519
+index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410db2dbdc8
 --- /dev/null
 +++ b/src/server/gadget.ts
 @@ -0,0 +1,1003 @@
@@ -1818,7 +1818,7 @@ index 00000000..a5ccc519
 +  });
 +}
 diff --git a/src/shared/app-pages.json b/src/shared/app-pages.json
-index e8210bbe..c5f1c2e0 100644
+index e8210bbe04f888c0d8912572465730490f38f2a8..c5f1c2e001cbe86c88cae4495165eb1e6a5b3a4a 100644
 --- a/src/shared/app-pages.json
 +++ b/src/shared/app-pages.json
 @@ -2,6 +2,7 @@
@@ -1830,27 +1830,29 @@ index e8210bbe..c5f1c2e0 100644
    "/usage": "Usage",
    "/vault": "Vault",
 diff --git a/src/web/components/bots.tsx b/src/web/components/bots.tsx
-index 5a798c46..8af32f36 100644
+index 5a798c46fde692cc3270d7249aa22e875b2fd6e0..bf0e1bc8a6e67366282625196f3c3b26166a66b0 100644
 --- a/src/web/components/bots.tsx
 +++ b/src/web/components/bots.tsx
-@@ -27,6 +27,7 @@ import {
-   Settings,
-   X,
-   type IconComponent,
-+  Smartphone,
+@@ -30,6 +30,7 @@ import {
  } from '../ui/common-icons';
  import { Tooltip } from '../ui/tooltip';
  import { NodAvatar, BotAvatar } from './bot-avatar';
-@@ -262,6 +263,7 @@ function BotScroll({ children }: { children: ReactNode }) {
- 
- const sidebarIcons: Partial<Record<(typeof sidebarItems)[number]['path'], IconComponent>> = {
-   '/apps': Blocks,
-+  '/devices': Smartphone,
-   '/channels': Send,
-   '/artifacts': FileText,
++import { GadgetIcon } from '../ui/gadget-icons';
+ import { LiveLine } from './live-line';
+ import { sidebarItems } from '../lib/navigation';
+ import { Button, Dialog, DialogContent, DialogTitle, Loading } from '../ui/ui';
+@@ -267,7 +268,8 @@ const sidebarIcons: Partial<Record<(typeof sidebarItems)[number]['path'], IconCo
  };
+ const sidebarFootItems = sidebarItems.flatMap((item) => {
+   const icon = sidebarIcons[item.path];
+-  return icon ? [{ ...item, icon }] : [];
++  const shown = item.path === '/devices' ? GadgetIcon : icon;
++  return shown ? [{ ...item, icon: shown }] : [];
+ });
+ 
+ export function BotNav({
 diff --git a/src/web/components/page-title.tsx b/src/web/components/page-title.tsx
-index 7a08b45d..6896370c 100644
+index 7a08b45db6294aa6cb585fb2a1c5bbe97c3a53ae..6896370c34ee6479ca55bf83204e3da09d2056ce 100644
 --- a/src/web/components/page-title.tsx
 +++ b/src/web/components/page-title.tsx
 @@ -4,6 +4,7 @@ import './page-title.css';
@@ -1862,7 +1864,7 @@ index 7a08b45d..6896370c 100644
  
  export const pagesWithOwnHeader = new Set(['/artifacts', '/apps', '/channels']);
 diff --git a/src/web/lib/navigation.ts b/src/web/lib/navigation.ts
-index a8362be5..539d865c 100644
+index a8362be564de415bdcf38b701e6cfde9aeba6907..539d865ca9b8f0ab9f2756f558812a2b7a01c6ec 100644
 --- a/src/web/lib/navigation.ts
 +++ b/src/web/lib/navigation.ts
 @@ -3,6 +3,7 @@ export const sidebarItems = [
@@ -1875,17 +1877,21 @@ index a8362be5..539d865c 100644
    { path: '/vault', label: 'Vault', key: '6' },
 diff --git a/src/web/pages/devices.css b/src/web/pages/devices.css
 new file mode 100644
-index 00000000..5b3fb798
+index 0000000000000000000000000000000000000000..640214fb239ae449d6f16808f6f50ab574ea032c
 --- /dev/null
 +++ b/src/web/pages/devices.css
-@@ -0,0 +1,404 @@
+@@ -0,0 +1,408 @@
 +/* Devices page — built on the shared secondary-page shell
 +   (content-page + secondary-page in secondary-pages.css / styles.css).
 +   Everything here uses the same tokens as Channels and Apps:
 +   raised surfaces, quiet secondary borders, dialog-radius cards,
 +   brand-pink accent, tertiary small-caps group headings. */
 +
++/* Nod 0.11.4 and later versions name these colors differently. */
 +.devices-page {
++  --gadget-border: var(--color-border-secondary, var(--border));
++  --gadget-card: var(--color-bg-raised, var(--surface-raised));
++  --gadget-control: var(--control, var(--color-bg-subtle));
 +  container-type: inline-size;
 +}
 +
@@ -1897,9 +1903,9 @@ index 00000000..5b3fb798
 +  gap: 16px;
 +  flex-wrap: wrap;
 +  padding: 24px;
-+  border: 1px solid var(--color-border-secondary);
++  border: 1px solid var(--gadget-border);
 +  border-radius: var(--dialog-radius);
-+  background: var(--color-bg-raised);
++  background: var(--gadget-card);
 +}
 +
 +.devices-pair-icon {
@@ -1920,7 +1926,7 @@ index 00000000..5b3fb798
 +
 +.devices-pair-copy h2 {
 +  margin: 0;
-+  font-size: var(--text-body);
++  font-size: 16px;
 +  font-weight: 500;
 +  line-height: 1.4;
 +}
@@ -1928,7 +1934,7 @@ index 00000000..5b3fb798
 +.devices-pair-copy p {
 +  margin: 4px 0 0;
 +  color: var(--color-text-secondary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -1936,14 +1942,14 @@ index 00000000..5b3fb798
 +  flex-basis: 100%;
 +  margin-top: 8px;
 +  padding-top: 24px;
-+  border-top: 1px solid var(--color-border-secondary);
++  border-top: 1px solid var(--gadget-border);
 +  text-align: center;
 +}
 +
 +.devices-code-label {
 +  margin: 0;
 +  color: var(--color-text-secondary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  font-weight: 500;
 +}
 +
@@ -1976,7 +1982,7 @@ index 00000000..5b3fb798
 +  align-items: baseline;
 +  gap: 12px;
 +  color: var(--color-text-secondary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -1998,7 +2004,7 @@ index 00000000..5b3fb798
 +.devices-code-note {
 +  margin: 16px 0 8px;
 +  color: var(--color-text-tertiary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -2011,7 +2017,7 @@ index 00000000..5b3fb798
 +.devices-group > h2 {
 +  margin: 0 0 16px;
 +  color: var(--color-text-tertiary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  font-weight: 500;
 +  line-height: 1.5;
 +}
@@ -2019,7 +2025,7 @@ index 00000000..5b3fb798
 +.devices-note {
 +  margin: 16px 0 0;
 +  color: var(--color-text-tertiary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -2094,9 +2100,9 @@ index 00000000..5b3fb798
 +  align-items: center;
 +  gap: 16px;
 +  padding: 20px 24px;
-+  border: 1px solid var(--color-border-secondary);
++  border: 1px solid var(--gadget-border);
 +  border-radius: var(--dialog-radius);
-+  background: var(--color-bg-raised);
++  background: var(--gadget-card);
 +}
 +
 +.devices-card-icon {
@@ -2121,7 +2127,7 @@ index 00000000..5b3fb798
 +  flex-wrap: wrap;
 +  gap: 10px;
 +  margin: 0;
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  font-weight: 500;
 +  line-height: 1.5;
 +}
@@ -2132,7 +2138,7 @@ index 00000000..5b3fb798
 +  gap: 6px;
 +  padding: 2px 10px;
 +  border-radius: var(--radius-full);
-+  background: var(--control);
++  background: var(--gadget-control);
 +  color: var(--color-text-secondary);
 +  font-size: 12px;
 +  font-weight: 500;
@@ -2158,7 +2164,7 @@ index 00000000..5b3fb798
 +.devices-card-meta {
 +  margin: 2px 0 0;
 +  color: var(--color-text-secondary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -2171,9 +2177,9 @@ index 00000000..5b3fb798
 +
 +.devices-empty {
 +  padding: 48px 16px;
-+  border: 1px solid var(--color-border-secondary);
++  border: 1px solid var(--gadget-border);
 +  border-radius: var(--dialog-radius);
-+  background: var(--color-bg-raised);
++  background: var(--gadget-card);
 +}
 +
 +.devices-empty-icon {
@@ -2199,9 +2205,9 @@ index 00000000..5b3fb798
 +
 +.devices-agent {
 +  padding: 20px;
-+  border: 1px solid var(--color-border-secondary);
++  border: 1px solid var(--gadget-border);
 +  border-radius: var(--dialog-radius);
-+  background: var(--color-bg-raised);
++  background: var(--gadget-card);
 +}
 +
 +.devices-agent-avatar {
@@ -2225,7 +2231,7 @@ index 00000000..5b3fb798
 +
 +.devices-agent-name {
 +  margin: 12px 0 0;
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  font-weight: 500;
 +  line-height: 1.5;
 +}
@@ -2233,7 +2239,7 @@ index 00000000..5b3fb798
 +.devices-agent-job {
 +  margin: 2px 0 0;
 +  color: var(--color-text-secondary);
-+  font-size: var(--text-control);
++  font-size: 14px;
 +  line-height: 1.55;
 +}
 +
@@ -2285,7 +2291,7 @@ index 00000000..5b3fb798
 +}
 diff --git a/src/web/pages/devices.tsx b/src/web/pages/devices.tsx
 new file mode 100644
-index 00000000..849c47a3
+index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f347d7fbd0
 --- /dev/null
 +++ b/src/web/pages/devices.tsx
 @@ -0,0 +1,380 @@
@@ -2298,7 +2304,7 @@ index 00000000..849c47a3
 +// to this page, with the same tokens as Channels/Apps.
 +import { useCallback, useEffect, useRef, useState } from 'react';
 +import { Button, Loading, Notice } from '../ui/ui';
-+import { MapPin, Shuffle, Smartphone } from '../ui/icons';
++import { AutoIcon, GadgetIcon, PlaceIcon } from '../ui/gadget-icons';
 +import './devices.css';
 +
 +interface GadgetDevice {
@@ -2460,7 +2466,7 @@ index 00000000..849c47a3
 +
 +      <section className="devices-pair" aria-labelledby="devices-pair-title">
 +        <div className="devices-pair-icon" aria-hidden="true">
-+          <Smartphone size={22} />
++          <GadgetIcon size={22} />
 +        </div>
 +        <div className="devices-pair-copy">
 +          <h2 id="devices-pair-title">Pair a Nod Gadget</h2>
@@ -2526,7 +2532,7 @@ index 00000000..849c47a3
 +        ) : devices.length === 0 ? (
 +          <div className="empty-state devices-empty">
 +            <span className="devices-empty-icon" aria-hidden="true">
-+              <Smartphone size={26} />
++              <GadgetIcon size={26} />
 +            </span>
 +            <h2>No gadgets paired yet</h2>
 +            <p>Pair your Nod Gadget with the button above and it will show up here.</p>
@@ -2536,7 +2542,7 @@ index 00000000..849c47a3
 +            {devices.map((device) => (
 +              <li key={device.id} className="devices-card">
 +                <span className="devices-card-icon" aria-hidden="true">
-+                  <Smartphone size={20} />
++                  <GadgetIcon size={20} />
 +                </span>
 +                <div className="devices-card-main">
 +                  <p className="devices-card-name">
@@ -2562,7 +2568,7 @@ index 00000000..849c47a3
 +                  onClick={() => void findMe(device)}
 +                  disabled={pinged === device.id}
 +                >
-+                  <MapPin size={14} aria-hidden="true" />
++                  <PlaceIcon size={14} />
 +                  {pinged === device.id ? 'Ping sent' : 'Find Me'}
 +                </Button>
 +                <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)}>
@@ -2635,7 +2641,7 @@ index 00000000..849c47a3
 +        <ul className="devices-agents-grid">
 +          <li className="devices-agent">
 +            <span className="devices-agent-avatar devices-agent-auto" aria-hidden="true">
-+              <Shuffle size={22} />
++              <AutoIcon size={22} />
 +            </span>
 +            <p className="devices-agent-name">Auto</p>
 +            <p className="devices-agent-job">Nod routes each request to the right agent.</p>
@@ -2669,45 +2675,48 @@ index 00000000..849c47a3
 +    </div>
 +  );
 +}
-diff --git a/src/web/ui/common-icons.ts b/src/web/ui/common-icons.ts
-index b76978c3..d7df3f08 100644
---- a/src/web/ui/common-icons.ts
-+++ b/src/web/ui/common-icons.ts
-@@ -10,6 +10,7 @@ import {
-   Presentation as LucidePresentation,
-   Repeat as LucideRepeat,
-   Route as LucideRoute,
-+  Smartphone as LucideSmartphone,
- } from 'lucide-react';
- import * as drawings from './icon-drawings';
- import { n8nIcon, lucideIcon } from './core-icons';
-@@ -78,3 +79,4 @@ export const Pause = lucideIcon(LucidePause);
- export const Presentation = lucideIcon(LucidePresentation);
- export const Repeat = lucideIcon(LucideRepeat);
- export const Route = lucideIcon(LucideRoute);
-+export const Smartphone = lucideIcon(LucideSmartphone);
-diff --git a/src/web/ui/icons.tsx b/src/web/ui/icons.tsx
-index f0af5af7..45132c82 100644
---- a/src/web/ui/icons.tsx
-+++ b/src/web/ui/icons.tsx
-@@ -12,6 +12,7 @@ import {
-   Plane as LucidePlane,
-   Scan as LucideScan,
-   Shuffle as LucideShuffle,
-+  Smartphone as LucideSmartphone,
-   Users as LucideUsers,
-   Utensils as LucideUtensils,
-   Webhook as LucideWebhook,
-@@ -422,6 +423,7 @@ export const Moon = lucideIcon(LucideMoon);
- export const Plane = lucideIcon(LucidePlane);
- export const Scan = lucideIcon(LucideScan);
- export const Shuffle = lucideIcon(LucideShuffle);
-+export const Smartphone = lucideIcon(LucideSmartphone);
- export const Users = lucideIcon(LucideUsers);
- export const Utensils = lucideIcon(LucideUtensils);
- export const Webhook = lucideIcon(LucideWebhook);
+diff --git a/src/web/ui/gadget-icons.tsx b/src/web/ui/gadget-icons.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..420312b869c86fdfeca55653dcd4adf89d11b062
+--- /dev/null
++++ b/src/web/ui/gadget-icons.tsx
+@@ -0,0 +1,34 @@
++// The gadget's own icons. Nod's icon set changes between versions, and the
++// add-on has to fit more than one of them.
++function gadgetIcon(path: string) {
++  return function GadgetIcon({ size }: { size?: unknown }) {
++    const pixels = typeof size === 'number' ? size : 16;
++    return (
++      <svg
++        xmlns="http://www.w3.org/2000/svg"
++        className="icon"
++        width={pixels}
++        height={pixels}
++        viewBox="0 0 16 16"
++        fill="none"
++        stroke="currentColor"
++        strokeWidth={1.25}
++        strokeLinecap="round"
++        strokeLinejoin="round"
++        aria-hidden="true"
++      >
++        <path d={path} />
++      </svg>
++    );
++  };
++}
++
++export const GadgetIcon = gadgetIcon(
++  'M5.5 1.5h5a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM7.25 12.25h1.5',
++);
++export const PlaceIcon = gadgetIcon(
++  'M8 14.5S3.5 10.6 3.5 6.5a4.5 4.5 0 0 1 9 0c0 4.1-4.5 8-4.5 8zM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
++);
++export const AutoIcon = gadgetIcon(
++  'M1.5 4.5h2.2c1 0 1.9.5 2.4 1.3l2.8 4.4c.5.8 1.4 1.3 2.4 1.3h3.2M1.5 11.5h2.2c1 0 1.9-.5 2.4-1.3l.4-.6M8.5 6.4l.4-.6c.5-.8 1.4-1.3 2.4-1.3h3.2M12.5 2.5l2 2-2 2M12.5 9.5l2 2-2 2',
++);
 diff --git a/src/web/workspace.tsx b/src/web/workspace.tsx
-index decf4057..57bb8efe 100644
+index decf4057489e15495c4e1c4bb748bcc08fd03bcf..57bb8efe5d6a0cd6f3493d301d857f4ec1527642 100644
 --- a/src/web/workspace.tsx
 +++ b/src/web/workspace.tsx
 @@ -40,6 +40,7 @@ const PreparedWork = lazy(() =>
@@ -2728,7 +2737,7 @@ index decf4057..57bb8efe 100644
                      <Scheduled
 diff --git a/tests/gadget-access.test.ts b/tests/gadget-access.test.ts
 new file mode 100644
-index 00000000..93a2b175
+index 0000000000000000000000000000000000000000..93a2b175e4d1aedab90aec5bcfea8b9a1e45c70e
 --- /dev/null
 +++ b/tests/gadget-access.test.ts
 @@ -0,0 +1,46 @@
@@ -2780,7 +2789,7 @@ index 00000000..93a2b175
 +});
 diff --git a/tests/gadget-audio.test.ts b/tests/gadget-audio.test.ts
 new file mode 100644
-index 00000000..eb905aaa
+index 0000000000000000000000000000000000000000..eb905aaa51812007fd980f17fa9ef119c6c89a2b
 --- /dev/null
 +++ b/tests/gadget-audio.test.ts
 @@ -0,0 +1,30 @@
@@ -2816,7 +2825,7 @@ index 00000000..eb905aaa
 +});
 diff --git a/tests/gadget-text.test.ts b/tests/gadget-text.test.ts
 new file mode 100644
-index 00000000..6c6483a0
+index 0000000000000000000000000000000000000000..6c6483a0a4e26ebe22e919306495ddee4f5f5437
 --- /dev/null
 +++ b/tests/gadget-text.test.ts
 @@ -0,0 +1,57 @@
@@ -2878,7 +2887,7 @@ index 00000000..6c6483a0
 +  assert.equal(gadgetTasks(many, [], [], 'UTC').length, 16);
 +});
 diff --git a/vite.config.ts b/vite.config.ts
-index f9c07d2a..36c2ede5 100644
+index f9c07d2a922e26165b2bd35cd04fe4cee23e6e77..36c2ede5878cd709df6103400bea9d1705552a81 100644
 --- a/vite.config.ts
 +++ b/vite.config.ts
 @@ -145,7 +145,8 @@ function startupAssets(): Plugin {
