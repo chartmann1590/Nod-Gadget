@@ -46,22 +46,28 @@ What each source actually says — checked, not guessed:
   e-paper module). The 1.75C's radio approval rides on the Espressif
   ESP32-S3 module grant, which covers the bare module — so no FCC
   internal photos or case dimensions exist for it.
-- **Waveshare docs "Mechanical Files"** — a 2D+3D package
-  (`ESP32-S3-Touch-AMOLED-1.75C-2D3D.zip`, files.waveshare.net) is
-  the one remaining vendor source that could give the true back
-  profile; not yet extracted.
+- **Waveshare docs "Mechanical Files"** — the vendor 2D+3D package
+  (`ESP32-S3-Touch-AMOLED-1.75C-2D3D.zip`, files.waveshare.net;
+  copies in `docs/vendor/`). **This settles it.** The 2D DXF is true
+  CAD geometry, and three independent reads of it agree exactly:
+  the back view's plateau circle is **Ø36.00 mm**; the bottom side
+  view's flat segment measures 35.90 mm; the left side view's flat
+  segment measures **36.00 mm**. The back profile (drop below the
+  plateau plane vs radius from center, from the same CAD): r18 →
+  0 mm (plateau edge), r19 → 0.09, r23 → ~1.65, r25 → ~3.2,
+  r27 → ~7.6 (rim blend into the side wall). (The package's STEP
+  file is the bare board assembly only — Ø53.8 x 10.07 mm, no case —
+  so the case numbers come from the DXF.)
 - **Charles's photos of the real unit**: the back DOES have a real
   machined flat plateau in the center (he was right; an earlier
   version of this doc called the whole back a dome — wrong). Photo
-  measurement against the known Ø55: near-top-down photo gives
-  **~Ø40 mm** for the flat; an oblique in-hand photo reads Ø33–39 mm
-  (perspective-limited). Working figure: **flat plateau ≈ Ø37–40 mm**,
-  rim domes away outside it.
+  measurement read ~Ø37–40 mm — close to, but not as good as, the
+  CAD's exact Ø36.00.
 
 | Piece | Size | Against the real back |
 |---|---|---|
-| Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **Way too big** — overhangs the Ø55 outline AND the dome. Trim to a ~Ø52 octagon at most |
-| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | **Does not fit the flat plateau** — its 41 mm side alone exceeds the ~Ø40 flat, and the ~50 mm diagonal reaches well onto the domed rim. Stuck straight on, it overhangs the plateau edge and lifts at the corners, adding air gap the Qi link can't afford (total working gap is only ~2–8 mm, pad housing included). What DOES fit the flat: a coil up to ~Ø38 round or ~36 x 29 mm |
+| Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **Way too big** — overhangs the Ø55 outline AND the plateau. Trim to the plateau: a Ø36 circle (or 36 mm octagon) |
+| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm (corner radius 25.0 mm) | **Bigger than the Ø36 plateau.** Centered on the plateau, its long edges (at r=20.5) hang ~0.5 mm off the metal and its corners (r=25) ~3.2 mm off. Electrically it still couples while it stays flat (the coil plane is what faces the pad), but only the Ø36 center is bonded — the overhang is unsupported, flexes, and peels. Not a proper fit without the seat (option B). What fits the plateau outright: a coil ≤ Ø34 round or ≤ 34 x 29 mm — but small-coil true-Qi receivers are OEM/bulk parts (30x30 coils exist, MOQ 100+); no mainstream single-unit retail module has one |
 | Adafruit 1901 driver PCB | 19 x 12 x 1.3 mm | Fine — goes inside the case (see Placement); test-fit against the battery before soldering |
 
 ### Mounting options, given the dome
@@ -69,13 +75,16 @@ What each source actually says — checked, not guessed:
 - **A. Smaller coil (≤ Ø38 mm round, or ≤ 38 x 29 mm)** that fits
   inside the flat center. Sits properly; smaller coupling area, and
   small-coil true-Qi receivers are uncommon parts.
-- **B. Printed seat (RECOMMENDED).** A thin 3D-printed saddle disc:
-  underside matched to the dome, top side a flat ~Ø46 mm seat for the
-  coil + trimmed shield. Coil ends up dead flat and parallel to the
-  pad at minimum distance, and the gadget stops rocking on its dome.
-  Costs ~2–3 mm of added thickness. Charles has printers; the dome
-  profile can be taken from the drawing + a photo profile, and
-  test-fit cheaply.
+- **B. Printed seat (RECOMMENDED).** A thin 3D-printed saddle:
+  underside matched to the CAD back profile (flat Ø36 center, then
+  the measured blend: 0.09 mm at r19, ~1.65 at r23, ~3.2 at r25),
+  top side a flat 44 x 32 mm seat for the 41 x 29 coil + shield
+  trimmed to match. The seat's skirt is ~3.4 mm tall at the coil
+  corners, ~0.5 mm at the long edges. Coil ends up fully supported,
+  dead flat, and still touching the pad (the seat adds thickness
+  behind the coil, not between coil and pad). Gadget also stops
+  rocking on its back. Print in PETG/TPU; bond with the same
+  double-sided tape as the shield.
 - **C. Bend the flex coil over the dome and tape the edges.** The
   ferrite sheet can crack when bent, coupling stays uneven, edges
   peel. Not recommended.
