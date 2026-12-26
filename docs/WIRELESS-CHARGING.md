@@ -30,24 +30,38 @@ exactly as if the cable were plugged in. No firmware change.
 | 3 | SS14 (or 1N5819) Schottky diode, 1 pc | 1 A, 40 V | Recommended, in series with the receiver's V+ line: isolates the receiver from the USB port so the pad and a plugged-in cable never fight, and the pad can't back-feed out the USB-C port. Costs ~0.3 V — VBUS sees ~4.7 V, which the AXP2101 charges from happily. **$0.44 at DigiKey**, same order as the receiver: https://www.digikey.com/en/products/detail/onsemi/SS14/965474 |
 | — | Bench consumables | 30 AWG silicone wire (red/black), Kapton tape, thin double-sided adhesive tape, heat shrink | No buy link — standard bench stock |
 
-## Fit check — measured against the REAL device (Dec 26, corrected twice)
+## Fit check — from the vendor, the FCC, and the real device (Dec 26)
 
-Case dimensions from Waveshare's dimension drawing: **outside
-diameter 55.00 mm, thickness 15.05 mm**. But the drawing does not tell
-the real story of the back — **Charles's own photos of the device do:
-the back is a smooth DOME, not a flat disc.** Measured off his photo
-of the back (pixel width of the flat center disc vs the full Ø55
-width, cross-checked on the other axis): **the genuinely flat center
-is only about Ø38–40 mm.** Everything outside that curves away. (An
-earlier version of this doc guessed ~49 mm flat from the drawing's
-side profile — wrong; and the first diagrams/renders drew the back
-flat — idealized. The photo-based render
-`images/wireless-charging-3d-real-back.webp` shows the true shape.)
+What each source actually says — checked, not guessed:
+
+- **Waveshare's official dimension drawing** (read in full): it
+  dimensions exactly four things — case **Ø55.00 mm**, glass
+  Ø48.96 mm, display area Ø43.76 mm, thickness **15.05 mm**. Front
+  and side renders only. **The back is not dimensioned anywhere in
+  it**; the side render shows a flat center plateau with the rim
+  doming away around it.
+- **FCC: there is NO FCC filing for this device.** Waveshare's FCC
+  grantee code is 2BHC7 (Shenzhen Waveshare Electronics); their
+  complete FCC ID list is two products (a LoRa HAT and an NFC
+  e-paper module). The 1.75C's radio approval rides on the Espressif
+  ESP32-S3 module grant, which covers the bare module — so no FCC
+  internal photos or case dimensions exist for it.
+- **Waveshare docs "Mechanical Files"** — a 2D+3D package
+  (`ESP32-S3-Touch-AMOLED-1.75C-2D3D.zip`, files.waveshare.net) is
+  the one remaining vendor source that could give the true back
+  profile; not yet extracted.
+- **Charles's photos of the real unit**: the back DOES have a real
+  machined flat plateau in the center (he was right; an earlier
+  version of this doc called the whole back a dome — wrong). Photo
+  measurement against the known Ø55: near-top-down photo gives
+  **~Ø40 mm** for the flat; an oblique in-hand photo reads Ø33–39 mm
+  (perspective-limited). Working figure: **flat plateau ≈ Ø37–40 mm**,
+  rim domes away outside it.
 
 | Piece | Size | Against the real back |
 |---|---|---|
 | Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **Way too big** — overhangs the Ø55 outline AND the dome. Trim to a ~Ø52 octagon at most |
-| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | **Bigger than the Ø40 flat in every direction** — stuck straight on the dome it TENTS: center touches, long edges lift off the curve, adding air gap the Qi link can't afford (total working gap is only ~2–8 mm, pad housing included) |
+| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | **Does not fit the flat plateau** — its 41 mm side alone exceeds the ~Ø40 flat, and the ~50 mm diagonal reaches well onto the domed rim. Stuck straight on, it overhangs the plateau edge and lifts at the corners, adding air gap the Qi link can't afford (total working gap is only ~2–8 mm, pad housing included). What DOES fit the flat: a coil up to ~Ø38 round or ~36 x 29 mm |
 | Adafruit 1901 driver PCB | 19 x 12 x 1.3 mm | Fine — goes inside the case (see Placement); test-fit against the battery before soldering |
 
 ### Mounting options, given the dome
