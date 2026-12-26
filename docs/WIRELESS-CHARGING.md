@@ -75,16 +75,23 @@ What each source actually says — checked, not guessed:
 - **A. Smaller coil (≤ Ø38 mm round, or ≤ 38 x 29 mm)** that fits
   inside the flat center. Sits properly; smaller coupling area, and
   small-coil true-Qi receivers are uncommon parts.
-- **B. Printed seat (RECOMMENDED).** A thin 3D-printed saddle:
-  underside matched to the CAD back profile (flat Ø36 center, then
-  the measured blend: 0.09 mm at r19, ~1.65 at r23, ~3.2 at r25),
-  top side a flat 44 x 32 mm seat for the 41 x 29 coil + shield
-  trimmed to match. The seat's skirt is ~3.4 mm tall at the coil
-  corners, ~0.5 mm at the long edges. Coil ends up fully supported,
-  dead flat, and still touching the pad (the seat adds thickness
-  behind the coil, not between coil and pad). Gadget also stops
-  rocking on its back. Print in PETG/TPU; bond with the same
-  double-sided tape as the shield.
+- **B. Printed seat (RECOMMENDED — and now modeled in real 3D).**
+  A thin 3D-printed saddle: underside matched to the CAD back
+  profile (flat Ø36 center, then the measured blend: 0.09 mm at
+  r19, ~1.65 at r23, ~3.2 at r25), top side flat for the 41 x 29
+  coil + shield trimmed to match. **The seat is already designed**:
+  `docs/3d/qi-seat.stl` (43.5 x 31.4 x 2.7 mm — the boolean followed
+  the real dome, so it is ~1.6 mm thick over the plateau and ~2.7 mm
+  at its skirt edge). Coil ends up fully supported, dead flat, and
+  still touching the pad (the seat adds thickness behind the coil,
+  not between coil and pad). Gadget also stops rocking on its back.
+  Print in PETG/TPU; bond with the same double-sided tape as the
+  shield. Full models: `docs/3d/gadget-case.step` (case revolved
+  from the DXF profile, verified Ø55.00 x 15.05 in the model) and
+  `docs/3d/gadget-with-qi-seat-coil.step` (assembly). Renders:
+  `images/wireless-charging-3d-plates.png`,
+  `images/wireless-charging-3d-assembled.png`,
+  `images/wireless-charging-3d-exploded.png`.
 - **C. Bend the flex coil over the dome and tape the edges.** The
   ferrite sheet can crack when bent, coupling stays uneven, edges
   peel. Not recommended.
