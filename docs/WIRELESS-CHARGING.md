@@ -30,6 +30,33 @@ exactly as if the cable were plugged in. No firmware change.
 | 3 | SS14 (or 1N5819) Schottky diode, 1 pc | 1 A, 40 V | Recommended, in series with the receiver's V+ line: isolates the receiver from the USB port so the pad and a plugged-in cable never fight, and the pad can't back-feed out the USB-C port. Costs ~0.3 V — VBUS sees ~4.7 V, which the AXP2101 charges from happily. **$0.44 at DigiKey**, same order as the receiver: https://www.digikey.com/en/products/detail/onsemi/SS14/965474 |
 | — | Bench consumables | 30 AWG silicone wire (red/black), Kapton tape, thin double-sided adhesive tape, heat shrink | No buy link — standard bench stock |
 
+## Fit check — measured against the case (Dec 26, after Charles pushed back)
+
+Case dimensions are from Waveshare's own dimension drawing for the
+1.75C: **outside diameter 55.00 mm, thickness 15.05 mm**. The back is
+not flat across the whole 55 mm — the edges curve (see the drawing's
+side profile), so the truly flat area is smaller, roughly 49 mm across.
+
+| Piece | Size | Fits the Ø55 back? |
+|---|---|---|
+| Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **NO — corners overhang the round back by ~1.4 mm each side. Must be trimmed** (see below) |
+| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | Yes, ~2.5 mm spare at the corners — but it lands near where the back starts to curve, so corners may lift slightly |
+| Adafruit 1901 driver PCB | 19 x 12 x 1.3 mm | Yes — small vs the Ø55 x 15 mm case; test-fit against the battery before soldering |
+
+**Trim step (required):** the ferrite shield sticker is a flexible
+sheet — cut its four corners off with scissors to an octagon of about
+52 mm across before sticking it down. The coil (41 x 29) is untouched;
+only shield material outside the coil's footprint is removed, which
+costs a little shielding at the corners and nothing else. Do NOT fold
+the overhang over the case curve — it peels and holds the coil off the
+pad.
+
+Alternative module with the same footprint class: the generic
+BQ51013 "mini" receiver boards (Aideepen etc.) — coil ~41 x 28.5 mm,
+electronics ~25 x 14 mm on a ~98 mm lead, 5 V/1 A out. Same trim
+situation for their shield sheet; the longer lead makes the inside
+PCB placement easier.
+
 ## Placement (Charles's call, Dec 26)
 
 - **Coil: OUTSIDE** the case, stuck on the back cover.
