@@ -30,32 +30,51 @@ exactly as if the cable were plugged in. No firmware change.
 | 3 | SS14 (or 1N5819) Schottky diode, 1 pc | 1 A, 40 V | Recommended, in series with the receiver's V+ line: isolates the receiver from the USB port so the pad and a plugged-in cable never fight, and the pad can't back-feed out the USB-C port. Costs ~0.3 V — VBUS sees ~4.7 V, which the AXP2101 charges from happily. **$0.44 at DigiKey**, same order as the receiver: https://www.digikey.com/en/products/detail/onsemi/SS14/965474 |
 | — | Bench consumables | 30 AWG silicone wire (red/black), Kapton tape, thin double-sided adhesive tape, heat shrink | No buy link — standard bench stock |
 
-## Fit check — measured against the case (Dec 26, after Charles pushed back)
+## Fit check — measured against the REAL device (Dec 26, corrected twice)
 
-Case dimensions are from Waveshare's own dimension drawing for the
-1.75C: **outside diameter 55.00 mm, thickness 15.05 mm**. The back is
-not flat across the whole 55 mm — the edges curve (see the drawing's
-side profile), so the truly flat area is smaller, roughly 49 mm across.
+Case dimensions from Waveshare's dimension drawing: **outside
+diameter 55.00 mm, thickness 15.05 mm**. But the drawing does not tell
+the real story of the back — **Charles's own photos of the device do:
+the back is a smooth DOME, not a flat disc.** Measured off his photo
+of the back (pixel width of the flat center disc vs the full Ø55
+width, cross-checked on the other axis): **the genuinely flat center
+is only about Ø38–40 mm.** Everything outside that curves away. (An
+earlier version of this doc guessed ~49 mm flat from the drawing's
+side profile — wrong; and the first diagrams/renders drew the back
+flat — idealized. The photo-based render
+`images/wireless-charging-3d-real-back.webp` shows the true shape.)
 
-| Piece | Size | Fits the Ø55 back? |
+| Piece | Size | Against the real back |
 |---|---|---|
-| Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **NO — corners overhang the round back by ~1.4 mm each side. Must be trimmed** (see below) |
-| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | Yes, ~2.5 mm spare at the corners — but it lands near where the back starts to curve, so corners may lift slightly |
-| Adafruit 1901 driver PCB | 19 x 12 x 1.3 mm | Yes — small vs the Ø55 x 15 mm case; test-fit against the battery before soldering |
+| Adafruit 1901 shield sticker | 48 x 32 mm, corner-to-corner 57.7 mm | **Way too big** — overhangs the Ø55 outline AND the dome. Trim to a ~Ø52 octagon at most |
+| Adafruit 1901 coil itself | 41 x 29 mm, corner-to-corner ~50 mm | **Bigger than the Ø40 flat in every direction** — stuck straight on the dome it TENTS: center touches, long edges lift off the curve, adding air gap the Qi link can't afford (total working gap is only ~2–8 mm, pad housing included) |
+| Adafruit 1901 driver PCB | 19 x 12 x 1.3 mm | Fine — goes inside the case (see Placement); test-fit against the battery before soldering |
 
-**Trim step (required):** the ferrite shield sticker is a flexible
-sheet — cut its four corners off with scissors to an octagon of about
-52 mm across before sticking it down. The coil (41 x 29) is untouched;
-only shield material outside the coil's footprint is removed, which
-costs a little shielding at the corners and nothing else. Do NOT fold
-the overhang over the case curve — it peels and holds the coil off the
-pad.
+### Mounting options, given the dome
+
+- **A. Smaller coil (≤ Ø38 mm round, or ≤ 38 x 29 mm)** that fits
+  inside the flat center. Sits properly; smaller coupling area, and
+  small-coil true-Qi receivers are uncommon parts.
+- **B. Printed seat (RECOMMENDED).** A thin 3D-printed saddle disc:
+  underside matched to the dome, top side a flat ~Ø46 mm seat for the
+  coil + trimmed shield. Coil ends up dead flat and parallel to the
+  pad at minimum distance, and the gadget stops rocking on its dome.
+  Costs ~2–3 mm of added thickness. Charles has printers; the dome
+  profile can be taken from the drawing + a photo profile, and
+  test-fit cheaply.
+- **C. Bend the flex coil over the dome and tape the edges.** The
+  ferrite sheet can crack when bent, coupling stays uneven, edges
+  peel. Not recommended.
+
+With option B, the trim step still applies to the shield sticker
+(octagon ~Ø46 to match the seat). With option A, trim the shield to
+the coil.
 
 Alternative module with the same footprint class: the generic
 BQ51013 "mini" receiver boards (Aideepen etc.) — coil ~41 x 28.5 mm,
-electronics ~25 x 14 mm on a ~98 mm lead, 5 V/1 A out. Same trim
-situation for their shield sheet; the longer lead makes the inside
-PCB placement easier.
+electronics ~25 x 14 mm on a ~98 mm lead, 5 V/1 A out. Same dome
+problem for their coil; the longer lead makes the inside PCB
+placement easier.
 
 ## Placement (Charles's call, Dec 26)
 
