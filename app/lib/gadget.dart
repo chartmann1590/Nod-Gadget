@@ -265,7 +265,9 @@ class Gadget extends ChangeNotifier {
   Future<void> _checkBluetooth() async {
     if (demo) return;
     final on = await UniversalBle.getBluetoothAvailabilityState() == AvailabilityState.poweredOn;
-    if (id == null) return _to(on || phase == Phase.loading ? Phase.noGadget : Phase.bluetoothOff);
+    // Without a gadget, the first page also leads to the example and the guide, and
+    // says by itself that searching needs Bluetooth.
+    if (id == null) return _to(Phase.noGadget);
     if (!on) {
       _dropLink();
       return _to(Phase.bluetoothOff);

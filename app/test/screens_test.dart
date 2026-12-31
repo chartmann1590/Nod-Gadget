@@ -13,6 +13,7 @@ import 'package:nod_gadget/main.dart';
 import 'package:nod_gadget/place.dart';
 import 'package:nod_gadget/seek.dart';
 import 'package:nod_gadget/setup.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 const _sharp = int.fromEnvironment('sharp', defaultValue: 1) * 1.0; // 3 for pictures on the website
 const _height = int.fromEnvironment('height', defaultValue: 1500) * 1.0; // 824 for the store page
@@ -42,6 +43,13 @@ class _Heard extends Gadget {
   final double shade;
   @override
   Future<int> signal() async => (-62 + shade / 2 * cos((_heading - 90) * pi / 180)).round();
+}
+
+class _BluetoothOff extends UniversalBlePlatform {
+  @override
+  Future<AvailabilityState> getBluetoothAvailabilityState() async => AvailabilityState.poweredOff;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 var _heading = 0.0;
@@ -81,6 +89,16 @@ void main() {
     expect(gadget.phase, Phase.ready);
     await gadget.powerOff();
     expect(gadget.phase, Phase.away);
+    gadget.dispose();
+  });
+
+  test('without a gadget, the first page stays when Bluetooth is off', () async {
+    UniversalBle.setInstance(_BluetoothOff());
+    final gadget = Gadget()
+      ..startDemo()
+      ..stopDemo();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(gadget.phase, Phase.noGadget, reason: 'the example gadget can only be opened there');
     gadget.dispose();
   });
 
