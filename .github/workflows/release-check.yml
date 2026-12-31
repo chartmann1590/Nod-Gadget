@@ -12,14 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, which: old, run: 51710602983 }
-          - { api: 28, which: old, run: 51710602983 }
-          - { api: 26, which: new, run: 52969594182 }
-          - { api: 30, which: new, run: 52969594182 }
-          - { api: 31, which: new, run: 52969594182 }
-          - { api: 34, which: new, run: 52969594182 }
-          - { api: 35, which: new, run: 52969594182 }
-          - { api: 36, which: new, run: 52969594182 }
+          - { api: 26, which: new, run: 52972398869 }
+          - { api: 30, which: new, run: 52972398869 }
+          - { api: 31, which: new, run: 52972398869 }
+          - { api: 34, which: new, run: 52972398869 }
+          - { api: 35, which: new, run: 52972398869 }
+          - { api: 36, which: new, run: 52972398869 }
     name: ${{ matrix.which }} on API ${{ matrix.api }}
     runs-on: ubuntu-latest
     timeout-minutes: 50

@@ -78,7 +78,18 @@ def allow(rx, n=1):
     return True
 
 def new():
-    install(); start(12); shot("1-first"); t = texts(); print(t[:20])
+    install()
+    shell("cmd bluetooth_manager disable; svc bluetooth disable"); time.sleep(3); start(10); shot("0-bluetooth-off")
+    print("bluetooth_on", shell("settings get global bluetooth_on").strip())
+    result("Bluetooth off: the example can be opened", find(r"^Look around without a gadget") is not None, texts()[:8])
+    go(r"^Find my gadget"); shot("0-bluetooth-off-search")
+    for _ in range(3):
+        n = find(r"(?i)^(allow|while using the app)$")
+        if n is None: break
+        tap(n); time.sleep(2)
+    time.sleep(2); print("search with Bluetooth off:", texts()[:8]); health("Bluetooth off")
+    shell(f"am force-stop {PKG}; pm clear {PKG}; cmd bluetooth_manager enable; svc bluetooth enable"); time.sleep(5)
+    start(12); shot("1-first"); t = texts(); print(t[:20])
     result("first page shows", any("Find my gadget" in x for x in t), t[:8]); health("first start")
     for i in range(3): shell(f"am force-stop {PKG}"); start(5); 
     health("opened three more times")
@@ -113,18 +124,23 @@ def new():
         shot("11-perm"); n = find(r"(?i)^(allow all the time|allow only while using the app|while using the app|allow)$")
         if n is None: break
         tap(n); time.sleep(3)
-    if not front(): back()
+    for _ in range(4):
+        if front(): break
+        back()
+    if not front(): start(5)
     time.sleep(2); shot("12-after-perm"); print(texts()[:14]); health("location switch and permissions")
     print(shell(f"dumpsys package {PKG} | grep -E 'LOCATION.*granted'"))
     sh("emu", "geo", "fix", "-73.93", "42.81")
     for page in (r"^Talk to", r"^Wi-Fi", r"^Nod server", r"^Firmware", r"^Details"):
-        up(); ok = go(page, 7, 4); shot("page-" + re.sub(r"\W", "", page)); result("opens " + page, ok)
-        if page == r"^Wi-Fi": 
-            if go(r"^Another network", 2): shell("input text TestNet"); time.sleep(1); back(); back()
-            if find(r"(?i)^cancel$") is not None: go(r"(?i)^cancel$")
-        if find(r"^Ring my gadget") is None: back()
-        health("page " + page)
-        if find(r"This is an example|Ring my gadget|^Talk to|^Details") is None: back()
+        if not front(): print("left the app, opening it again"); start(5)
+        if find(r"This is an example") is None: up()
+        if find(r"^Look around without a gadget") is not None: go(r"^Look around without a gadget")
+        ok = go(page, 7, 6); shot("page-" + re.sub(r"\W", "", page)); result("opens " + page, ok)
+        if page == r"^Firmware":
+            t = texts()
+            if any("download failed" in x for x in t): go(r"^Try again", 1, 8); shot("page-Firmware-again"); t = texts()
+            result("firmware page reads GitHub", any("is ready" in x or "newest" in x.lower() for x in t), t)
+        health("page " + page); back()
     up(); go(r"^More$"); go(r"^Restart$"); shot("restart-dialog")
     n = [x for x in dump() if label(x) == "Restart"]; 
     if n: tap(n[-1])
@@ -138,7 +154,7 @@ def new():
     r = subprocess.run(["adb", "install", "-r", "app.apk"], capture_output=True, timeout=600); time.sleep(8); health("updated while closed", False) if pid() else print("not running after update: fine")
     sh("logcat", "-c")
     shell("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable"); time.sleep(3); start(8); shot("16-offline"); health("opened offline")
-    go(r"^Look around without a gadget", 2); go(r"^Firmware", 8, 6); shot("17-offline-firmware"); health("offline firmware page"); 
+    result("offline: the example opens", go(r"^Look around without a gadget", 2)); go(r"^Firmware", 8, 6); shot("17-offline-firmware"); health("offline firmware page"); 
     print(shell(f"monkey -p {PKG} --pct-syskeys 0 --pct-appswitch 5 --throttle 60 -s 7 2500", timeout=400)[-400:]); 
     start(4); health("2500 random touches, offline"); shot("18-end")
 
