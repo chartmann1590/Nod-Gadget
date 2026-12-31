@@ -1,0 +1,23 @@
+# TEST BRANCH ONLY. Stores the tested bundle as loose git objects (no branch, no release)
+# so that the Play Console page can load it for the upload.
+name: Hand over bundle
+on:
+  push:
+    branches: ['test/hand-over']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh run download 52972398869 -n google-play -D aab --repo $GITHUB_REPOSITORY
+          sha256sum aab/*.aab; stat -c %s aab/*.aab
+          split -b 15M -d aab/nod-gadget-helper.aab part.
+          for p in part.*; do
+            python3 -c "import json,base64,sys; json.dump({'encoding':'base64','content':base64.b64encode(open(sys.argv[1],'rb').read()).decode()},open('b.json','w'))" $p
+            echo "BLOB $p $(gh api -X POST repos/$GITHUB_REPOSITORY/git/blobs --input b.json --jq .sha)"
+          done
