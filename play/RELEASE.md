@@ -50,6 +50,9 @@ collect or send something new, change
 
 ## Rules that are easy to break later
 
+- Try the release build itself, on Android 14 or newer, before it goes to Google. A debug
+  build does not show what the code shrinker removes: 1.0.0 was refused because it crashed
+  on every start (see `app/android/app/proguard-rules.pro`).
 - No ads on the pages for searching, the PIN, pairing, Wi-Fi and firmware, no
   full-screen ads, and none in notifications.
 - No link to, or mention of, installing the app from outside Google Play.

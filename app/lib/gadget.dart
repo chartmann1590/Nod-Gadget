@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.1.0';
+const appVersion = '1.1.1';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
