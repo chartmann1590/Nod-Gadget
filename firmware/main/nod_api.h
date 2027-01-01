@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.3.1"
+#define NOD_FIRMWARE_VERSION "1.4.0"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
 #define NOD_MAX_TASKS 16
@@ -18,7 +18,7 @@ typedef struct {
     char device_id[48];
     char selected_agent[48]; // bot id, "nod", or "auto"
     bool paired;
-    bool owner_lock;     // locked from the phone app: of no use to anyone else. Only ever while paired
+    bool owner_lock;     // locked from the phone app or Nod: of no use to anyone else. Only ever while paired
     int32_t volume;     // 0..100
     int32_t brightness; // 10..100
     int32_t sleep_s;    // screen off after this long untouched
@@ -59,6 +59,8 @@ typedef struct {
     char selected_agent[48];
     char find_me_id[48];    // empty when none
     char screenshot_id[48]; // empty when none
+    char lock_id[48];       // empty when none: lock or unlock, as in lock_on
+    bool lock_on;
     nod_agent_t agents[NOD_MAX_AGENTS];
     int agent_count;
     nod_approval_t approvals[NOD_MAX_APPROVALS];

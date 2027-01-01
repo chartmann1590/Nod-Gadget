@@ -758,7 +758,7 @@ static void build(void)
     // Locked from the phone app
     scr_lock = screen();
     text(scr_lock, "Locked", F48, COL_TEXT, 160, 300);
-    lv_obj_t *how = text(scr_lock, "Unlock it in the Nod Gadget app on your phone", F20, COL_MUTED, 236, 300);
+    lv_obj_t *how = text(scr_lock, "Unlock it in the phone app, or in Nod under Devices", F20, COL_MUTED, 236, 300);
     lv_label_set_long_mode(how, LV_LABEL_LONG_WRAP);
     lv_obj_set_height(how, 2 * lv_font_get_line_height(F20));
 

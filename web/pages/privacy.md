@@ -3,7 +3,7 @@ description: What the Nod Gadget firmware, phone app, server add-on and website 
 heading: Privacy policy
 lead: The short version: Nod Gadget has no account, no analytics and no server of ours. What you say goes to the Nod server that you run.
 ---
-Last changed on December 24, 2026.
+Last changed on January 1, 2027.
 
 ## Who this is about
 
@@ -21,7 +21,7 @@ To remove a gadget's access, remove it under **Devices** in Nod. To clear what i
 
 ## Your Nod server
 
-The add-on stores these in your own Nod database: the gadget's name and model, a hash of its key, its battery level, signal and firmware version, when it was paired and last seen, which conversations it started, commands sent to it, and the last picture of its screen if one was requested.
+The add-on stores these in your own Nod database: the gadget's name and model, a hash of its key, its battery level, signal and firmware version, if it is locked, when it was paired and last seen, which conversations it started, commands sent to it, and the last picture of its screen if one was requested.
 
 Your Nod server turns speech into text and creates answers with the voice and AI providers that you chose. What they do with your data is in their own privacy policies. How long Nod keeps your conversations depends on your Nod server.
 

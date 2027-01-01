@@ -334,6 +334,7 @@ int nod_heartbeat(nod_conn_t *c, int battery)
     cJSON *j = cJSON_CreateObject();
     if (battery >= 0) cJSON_AddNumberToObject(j, "battery", battery);
     cJSON_AddNumberToObject(j, "rssi", net_rssi());
+    cJSON_AddBoolToObject(j, "locked", g_settings.owner_lock); // also tells Nod that we know how
     cJSON_AddStringToObject(j, "firmware", NOD_FIRMWARE_VERSION);
     return post_json(c, "/api/gadget/heartbeat", j, 15000);
 }
@@ -351,6 +352,10 @@ int nod_poll(nod_conn_t *c, nod_poll_t *out)
     {
         const char *type = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(it, "type"));
         if (type && !strcmp(type, "find_me")) str(it, "id", out->find_me_id, sizeof(out->find_me_id));
+        if (type && (!strcmp(type, "lock") || !strcmp(type, "unlock"))) { // the last one counts
+            str(it, "id", out->lock_id, sizeof(out->lock_id));
+            out->lock_on = type[0] == 'l';
+        }
         if (type && !strcmp(type, "screenshot")) str(it, "id", out->screenshot_id, sizeof(out->screenshot_id));
     }
     cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "agents"))

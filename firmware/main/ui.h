@@ -22,7 +22,7 @@ typedef enum {
     UI_EVT_SETUP_DONE,
     UI_EVT_RING,       // from the phone app: yes = start Find Me
     UI_EVT_RESTART,
-    UI_EVT_LOCK,       // from the phone app: g_settings.owner_lock changed, yes = on
+    UI_EVT_LOCK,       // g_settings.owner_lock changed, yes = on
     UI_EVT_UNPAIR,     // forget the Nod server's pairing
     UI_EVT_PHONE_FORGET,
     UI_EVT_PHONE_DONE, // left the phone page
