@@ -443,6 +443,37 @@ static void emit(ui_event_type_t type, const char *arg, bool yes)
     s_emit(&evt);
 }
 
+// The phone hears "locked" only once that survives losing power. Not through the
+// sync task, which can be waiting for Nod, and not from here: writing flash
+// needs a stack in internal memory.
+static SemaphoreHandle_t s_lock_saved;
+static esp_err_t s_lock_err;
+static void lock_task(void *arg)
+{
+    s_lock_err = nod_lock_save();
+    xSemaphoreGive(s_lock_saved);
+    vTaskDelete(NULL);
+}
+
+static const char *set_lock(bool on)
+{
+    if (!g_settings.paired) return "Connect the gadget to Nod first.";
+    bool before = g_settings.owner_lock;
+    g_settings.owner_lock = on;
+    bool saved = xTaskCreate(lock_task, "lock", 3584, NULL, 4, NULL) == pdPASS;
+    if (saved) {
+        xSemaphoreTake(s_lock_saved, portMAX_DELAY);
+        saved = s_lock_err == ESP_OK;
+    }
+    if (!saved) {
+        g_settings.owner_lock = before;
+        return "That could not be saved. Restart the gadget and try again.";
+    }
+    ui_owner_lock();
+    emit(UI_EVT_LOCK, NULL, on);
+    return NULL;
+}
+
 // {"id":7,"do":"..."} is answered with {"id":7} plus "error" or "state".
 static void handle(const cJSON *j)
 {
@@ -469,13 +500,7 @@ static void handle(const cJSON *j)
         if (agent) emit(UI_EVT_AGENT, agent, false);
     } else if (!strcmp(what, "ring")) emit(UI_EVT_RING, NULL, cJSON_IsTrue(on));
     else if (!strcmp(what, "lock")) {
-        if (!cJSON_IsBool(on)) error = "Bad request";
-        else if (!g_settings.paired) error = "Connect the gadget to Nod first.";
-        else {
-            g_settings.owner_lock = cJSON_IsTrue(on); // at once: the sync task can be waiting for Nod
-            ui_owner_lock();
-            emit(UI_EVT_LOCK, NULL, g_settings.owner_lock);
-        }
+        error = cJSON_IsBool(on) ? set_lock(cJSON_IsTrue(on)) : "Bad request";
     }
     else if (!strcmp(what, "off")) emit(UI_EVT_POWER_OFF, NULL, false);
     else if (!strcmp(what, "restart")) emit(UI_EVT_RESTART, NULL, false);
@@ -700,6 +725,7 @@ void ble_start(void (*on_event)(const ui_event_t *evt))
     s_emit = on_event;
     s_json_lock = xSemaphoreCreateMutex();
     s_requests = xQueueCreate(6, sizeof(char *));
+    s_lock_saved = xSemaphoreCreateBinary();
     s_streams = heap_caps_calloc(STREAMS, sizeof(stream_t), MALLOC_CAP_SPIRAM);
     s_update = xStreamBufferCreateWithCaps(UPDATE_WINDOW + 1024, 1, MALLOC_CAP_SPIRAM);
     assert(s_requests && s_streams && s_update);
