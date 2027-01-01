@@ -505,9 +505,11 @@ class _FirmwarePageState extends State<FirmwarePage> {
       _result = null;
     });
     try {
-      await widget.gadget.install(await image(), (p) {
-        if (mounted && ((p - (_progress ?? 0)).abs() > 0.004 || p == 1)) setState(() => _progress = p);
-      });
+      await widget.gadget.withScreenOn(
+        () async => widget.gadget.install(await image(), (p) {
+          if (mounted && ((p - (_progress ?? 0)).abs() > 0.004 || p == 1)) setState(() => _progress = p);
+        }),
+      );
       _result = 'Installed. The gadget is restarting with version $version.';
     } on Exception catch (e) {
       _result = '$e The gadget keeps its current version.';

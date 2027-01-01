@@ -107,6 +107,23 @@ void main() {
     expect(find.text('Lock my gadget'), findsOneWidget);
   });
 
+  testWidgets('the screen stays on during an update, and not after one that fails', (tester) async {
+    final calls = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phoneChannel, (call) async {
+      calls.add((call.method, call.arguments));
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phoneChannel, null));
+    await expectLater(
+      Gadget().withScreenOn<void>(() async {
+        expect(calls, [('screenOn', true)]);
+        throw StateError('lost');
+      }),
+      throwsStateError,
+    );
+    expect(calls, [('screenOn', true), ('screenOn', false)]);
+  });
+
   test('the app knows its own version', () {
     expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
   });

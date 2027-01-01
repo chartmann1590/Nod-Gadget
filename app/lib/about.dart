@@ -139,9 +139,11 @@ class _AppUpdateCardState extends State<AppUpdateCard> {
     setState(() => _progress = 0);
     await attempt(
       context,
-      () => widget.gadget.updateApp((p) {
-        if (mounted && (p - _progress!).abs() > 0.01) setState(() => _progress = p);
-      }),
+      () => widget.gadget.withScreenOn(
+        () => widget.gadget.updateApp((p) {
+          if (mounted && (p - _progress!).abs() > 0.01) setState(() => _progress = p);
+        }),
+      ),
     );
     if (mounted) setState(() => _progress = null);
   }

@@ -28,6 +28,8 @@ import UserNotifications
         self?.location.requestAlwaysAuthorization()
       case "update":
         self?.announce(version: call.arguments as? String ?? "")
+      case "screenOn":  // during an update
+        UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
       default:
         return result(FlutterMethodNotImplemented)
       }
