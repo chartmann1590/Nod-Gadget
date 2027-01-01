@@ -13,7 +13,7 @@ including the 1.75 without the C, are wired differently and will not work.
 - Approve or deny what Nod asks permission for (it respects Nod's auto-approve)
 - See your tasks and schedules, and what Nod is waiting to hear from you
 - Find it again: ring it from Nod or your phone, or let the phone app show you the way
-- Lock it from your phone, so nobody else can use it until you unlock it
+- Lock it from your phone or from Nod, so nobody else can use it until you unlock it
 - Pocket mode: with the screen off, touch is off too and only the top button wakes it.
   The gadget sleeps between checks to save its battery
 - Online over Wi-Fi, or over Bluetooth through a phone app

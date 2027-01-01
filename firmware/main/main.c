@@ -411,7 +411,7 @@ static void handle(const ui_event_t *evt)
         break;
     case UI_EVT_LOCK: // saved already
         if (evt->yes && net_setup_active()) net_setup_stop();
-        ESP_LOGI(TAG, "%s from the phone app", evt->yes ? "locked" : "unlocked");
+        ESP_LOGI(TAG, "%s by the owner", evt->yes ? "locked" : "unlocked");
         break;
     case UI_EVT_RESTART:
         vTaskDelay(pdMS_TO_TICKS(500)); // let the answer reach the phone
@@ -438,6 +438,28 @@ static void handle(const ui_event_t *evt)
     }
 }
 
+// Lock or unlock from Nod's Devices page. Acked only once it is saved.
+static bool s_beat_now; // tell Nod how it is now
+static void lock_from_nod(void)
+{
+    static char done[48]; // a lost ack must not undo what the phone did since
+    if (!s_poll->lock_id[0]) return;
+    if (strcmp(done, s_poll->lock_id)) {
+        bool before = g_settings.owner_lock;
+        g_settings.owner_lock = s_poll->lock_on;
+        if (nod_lock_save() != ESP_OK) {
+            ESP_LOGE(TAG, "lock not saved");
+            g_settings.owner_lock = before;
+            return; // it comes again with the next poll
+        }
+        strlcpy(done, s_poll->lock_id, sizeof(done));
+        ui_owner_lock();
+        on_event(&(ui_event_t){.type = UI_EVT_LOCK, .yes = s_poll->lock_on});
+    }
+    nod_command_ack(&s_conn, s_poll->lock_id);
+    s_beat_now = s_poll_now = true;
+}
+
 static void apply_poll(void)
 {
     if (s_poll->epoch) ui_set_clock(s_poll->epoch, s_poll->utc_offset_min);
@@ -445,6 +467,7 @@ static void apply_poll(void)
         strlcpy(g_settings.selected_agent, s_poll->selected_agent, sizeof(g_settings.selected_agent));
         nod_settings_save();
     }
+    lock_from_nod();
     ui_set_data(s_poll);
     if (s_ack_id[0]) send_ack();
     bool find = s_poll->find_me_id[0] && !g_ringing && strcmp(s_poll->find_me_id, s_ack_id);
@@ -509,7 +532,8 @@ static void sync_task(void *arg)
             ui_set_link(false, -1);
             continue;
         }
-        if (first || now_ms() - last_beat > HEARTBEAT_MS) {
+        if (first || s_beat_now || now_ms() - last_beat > HEARTBEAT_MS) {
+            s_beat_now = false;
             last_beat = now_ms();
             nod_heartbeat(&s_conn, board_battery_percent());
         }

@@ -54,8 +54,8 @@ Your Nod server gets your recording, and passes it to the voice and AI providers
 ## What if I lose it?
 Make it ring with **Find Me** in Nod, which can take a minute or two to start, or with the phone app, which rings it within seconds when you are near. **Show me the way** in the app shows how close you are and the likely direction. Out of Bluetooth reach, it leads to where your phone last had the gadget, if you switched on saving that place. If it is gone for good, remove it under Devices in Nod. Its key stops working at once.
 
-## Can I lock it from my phone?
-Yes, with **Lock my gadget** in the app, while the gadget is in Bluetooth reach. Until you unlock it in the app, nobody can talk to Nod with it, see your tasks or approve anything. Ringing still works. Out of reach, or without your phone, remove it under Devices in Nod instead. The lock does not encrypt what is stored on the gadget, so if it is stolen, remove it in Nod and change your Wi-Fi password.
+## Can I lock it from afar?
+Yes. **Lock my gadget** in the app does it at once in Bluetooth reach, and **Lock** under Devices in Nod does it from anywhere while the gadget is online. Until you unlock it in the app or in Nod, nobody can talk to Nod with it, see your tasks or approve anything. Ringing still works. The lock does not encrypt what is stored on the gadget, so if it is stolen, remove it in Nod and change your Wi-Fi password.
 
 ## Can it do things without asking me?
 It follows the rules of your Nod server. If Nod asks for permission, the gadget shows what it wants to do, and you approve or deny it. If you switched on auto-approve in Nod, that applies to requests from the gadget as well.

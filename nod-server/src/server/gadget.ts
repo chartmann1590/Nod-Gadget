@@ -450,6 +450,8 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
       paired_at timestamptz NOT NULL DEFAULT now(),
       last_seen_at timestamptz NOT NULL DEFAULT now()
     );
+    -- NULL: its firmware cannot be locked from here.
+    ALTER TABLE gadget_devices ADD COLUMN IF NOT EXISTS locked boolean;
     CREATE TABLE IF NOT EXISTS gadget_pairing_codes (
       code text PRIMARY KEY,
       owner_id text NOT NULL,
@@ -574,7 +576,10 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
   app.get('/api/gadget/devices', async () => {
     const { rows } = await pool.query(
       `SELECT id, name, model, battery, rssi, firmware, selected_agent,
-              paired_at, last_seen_at,
+              paired_at, last_seen_at, locked,
+              (SELECT c.type FROM gadget_commands c WHERE c.device_id = gadget_devices.id
+                 AND c.status = 'pending' AND c.type IN ('lock', 'unlock')
+               ORDER BY c.created_at DESC LIMIT 1) AS lock_pending,
               (last_seen_at > now() - interval '90 seconds') AS online
        FROM gadget_devices WHERE owner_id = $1 ORDER BY paired_at`,
       [ownerId],
@@ -591,6 +596,27 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
       [command.id, ownerId, id],
     );
     if (!rowCount) return reply.code(404).send({ error: 'No such device' });
+    return reply.code(201).send({ command });
+  });
+
+  // Lock or unlock a gadget from anywhere (owner-only). Only the newest wish
+  // counts, and only firmware that reports its lock gets one.
+  app.post('/api/gadget/devices/:id/lock', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    const command = { id: randomUUID(), deviceId: id, type: on ? 'lock' : 'unlock' };
+    const { rowCount } = await pool.query(
+      `WITH device AS (
+         SELECT id FROM gadget_devices WHERE id = $3 AND owner_id = $2 AND locked IS NOT NULL
+       ), older AS (
+         UPDATE gadget_commands SET status = 'replaced' WHERE device_id IN (SELECT id FROM device)
+         AND status = 'pending' AND type IN ('lock', 'unlock')
+       )
+       INSERT INTO gadget_commands (id, owner_id, device_id, type) SELECT $1, $2, id, $4 FROM device`,
+      [command.id, ownerId, id, command.type],
+    );
+    if (!rowCount)
+      return reply.code(404).send({ error: 'No such device, or its firmware is too old' });
     return reply.code(201).send({ command });
   });
 
@@ -654,11 +680,19 @@ export async function registerGadget(app: FastifyInstance, dependencies: AppDepe
         battery: z.number().optional(),
         rssi: z.number().optional(),
         firmware: z.string().optional(),
+        locked: z.boolean().optional(),
       })
       .parse(request.body ?? {});
     await pool.query(
-      `UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware) WHERE id = $4`,
-      [body.battery ?? null, body.rssi ?? null, body.firmware ?? null, device.id],
+      `UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware), locked = $5
+       WHERE id = $4`,
+      [
+        body.battery ?? null,
+        body.rssi ?? null,
+        body.firmware ?? null,
+        device.id,
+        body.locked ?? null,
+      ],
     );
     return { ok: true };
   });

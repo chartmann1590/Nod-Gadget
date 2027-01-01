@@ -19,6 +19,8 @@ interface GadgetDevice {
   battery: number | null;
   selected_agent: string;
   last_seen_at: string;
+  locked: boolean | null; // null: its firmware cannot be locked from here
+  lock_pending: 'lock' | 'unlock' | null;
 }
 
 interface AgentInfo {
@@ -130,6 +132,18 @@ export function Devices() {
       setTimeout(() => setPinged(null), 4000);
     } catch {
       setError('Find Me did not go through. Try again in a moment.');
+    }
+  };
+
+  const setLock = async (device: GadgetDevice, on: boolean) => {
+    try {
+      await api(`/api/gadget/devices/${device.id}/lock`, {
+        method: 'POST',
+        body: JSON.stringify({ on }),
+      });
+      void load();
+    } catch {
+      setError('That did not go through. Try again in a moment.');
     }
   };
 
@@ -263,6 +277,7 @@ export function Devices() {
                   <p className="devices-card-meta">
                     Talking to <strong>{agentName(device.selected_agent)}</strong>
                     {device.firmware ? ` · Firmware ${device.firmware}` : ''}
+                    {device.locked ? ' · Locked' : ''}
                   </p>
                 </div>
                 <Button
@@ -274,6 +289,22 @@ export function Devices() {
                   <PlaceIcon size={14} />
                   {pinged === device.id ? 'Ping sent' : 'Find Me'}
                 </Button>
+                {device.locked !== null && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void setLock(device, !device.locked)}
+                    disabled={device.lock_pending !== null}
+                  >
+                    {device.lock_pending === 'lock'
+                      ? 'Locking…'
+                      : device.lock_pending === 'unlock'
+                        ? 'Unlocking…'
+                        : device.locked
+                          ? 'Unlock'
+                          : 'Lock'}
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)}>
                   Remove
                 </Button>

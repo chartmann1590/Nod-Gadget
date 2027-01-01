@@ -810,10 +810,10 @@ index 0000000000000000000000000000000000000000..e90ea6692e2d85d684dbe53dd5fc5fa0
 +}
 diff --git a/src/server/gadget.ts b/src/server/gadget.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410db2dbdc8
+index 0000000000000000000000000000000000000000..12180d6fb4b89a7d7984f67e32fed428092f8369
 --- /dev/null
 +++ b/src/server/gadget.ts
-@@ -0,0 +1,1003 @@
+@@ -0,0 +1,1037 @@
 +// Gadget device backend.
 +//
 +// Adds the /api/gadget/* device protocol to Nod itself, so the Waveshare
@@ -1266,6 +1266,8 @@ index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410
 +      paired_at timestamptz NOT NULL DEFAULT now(),
 +      last_seen_at timestamptz NOT NULL DEFAULT now()
 +    );
++    -- NULL: its firmware cannot be locked from here.
++    ALTER TABLE gadget_devices ADD COLUMN IF NOT EXISTS locked boolean;
 +    CREATE TABLE IF NOT EXISTS gadget_pairing_codes (
 +      code text PRIMARY KEY,
 +      owner_id text NOT NULL,
@@ -1390,7 +1392,10 @@ index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410
 +  app.get('/api/gadget/devices', async () => {
 +    const { rows } = await pool.query(
 +      `SELECT id, name, model, battery, rssi, firmware, selected_agent,
-+              paired_at, last_seen_at,
++              paired_at, last_seen_at, locked,
++              (SELECT c.type FROM gadget_commands c WHERE c.device_id = gadget_devices.id
++                 AND c.status = 'pending' AND c.type IN ('lock', 'unlock')
++               ORDER BY c.created_at DESC LIMIT 1) AS lock_pending,
 +              (last_seen_at > now() - interval '90 seconds') AS online
 +       FROM gadget_devices WHERE owner_id = $1 ORDER BY paired_at`,
 +      [ownerId],
@@ -1407,6 +1412,27 @@ index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410
 +      [command.id, ownerId, id],
 +    );
 +    if (!rowCount) return reply.code(404).send({ error: 'No such device' });
++    return reply.code(201).send({ command });
++  });
++
++  // Lock or unlock a gadget from anywhere (owner-only). Only the newest wish
++  // counts, and only firmware that reports its lock gets one.
++  app.post('/api/gadget/devices/:id/lock', async (request, reply) => {
++    const { id } = request.params as { id: string };
++    const { on } = z.object({ on: z.boolean() }).parse(request.body);
++    const command = { id: randomUUID(), deviceId: id, type: on ? 'lock' : 'unlock' };
++    const { rowCount } = await pool.query(
++      `WITH device AS (
++         SELECT id FROM gadget_devices WHERE id = $3 AND owner_id = $2 AND locked IS NOT NULL
++       ), older AS (
++         UPDATE gadget_commands SET status = 'replaced' WHERE device_id IN (SELECT id FROM device)
++         AND status = 'pending' AND type IN ('lock', 'unlock')
++       )
++       INSERT INTO gadget_commands (id, owner_id, device_id, type) SELECT $1, $2, id, $4 FROM device`,
++      [command.id, ownerId, id, command.type],
++    );
++    if (!rowCount)
++      return reply.code(404).send({ error: 'No such device, or its firmware is too old' });
 +    return reply.code(201).send({ command });
 +  });
 +
@@ -1470,11 +1496,19 @@ index 0000000000000000000000000000000000000000..a5ccc5196258a84aa85bd1fe4ef0f410
 +        battery: z.number().optional(),
 +        rssi: z.number().optional(),
 +        firmware: z.string().optional(),
++        locked: z.boolean().optional(),
 +      })
 +      .parse(request.body ?? {});
 +    await pool.query(
-+      `UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware) WHERE id = $4`,
-+      [body.battery ?? null, body.rssi ?? null, body.firmware ?? null, device.id],
++      `UPDATE gadget_devices SET battery = $1, rssi = $2, firmware = COALESCE($3, firmware), locked = $5
++       WHERE id = $4`,
++      [
++        body.battery ?? null,
++        body.rssi ?? null,
++        body.firmware ?? null,
++        device.id,
++        body.locked ?? null,
++      ],
 +    );
 +    return { ok: true };
 +  });
@@ -2291,10 +2325,10 @@ index 0000000000000000000000000000000000000000..640214fb239ae449d6f16808f6f50ab5
 +}
 diff --git a/src/web/pages/devices.tsx b/src/web/pages/devices.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f347d7fbd0
+index 0000000000000000000000000000000000000000..f3bc5ea6e30d950ea5bccf09f14e383fd897770d
 --- /dev/null
 +++ b/src/web/pages/devices.tsx
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,411 @@
 +// Devices page — paired Nod Gadgets: pairing codes, device status,
 +// Find Me, and the agents a gadget can talk to. Talks to the
 +// /api/gadget/* owner endpoints in src/server/gadget.ts using the web
@@ -2316,6 +2350,8 @@ index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f3
 +  battery: number | null;
 +  selected_agent: string;
 +  last_seen_at: string;
++  locked: boolean | null; // null: its firmware cannot be locked from here
++  lock_pending: 'lock' | 'unlock' | null;
 +}
 +
 +interface AgentInfo {
@@ -2427,6 +2463,18 @@ index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f3
 +      setTimeout(() => setPinged(null), 4000);
 +    } catch {
 +      setError('Find Me did not go through. Try again in a moment.');
++    }
++  };
++
++  const setLock = async (device: GadgetDevice, on: boolean) => {
++    try {
++      await api(`/api/gadget/devices/${device.id}/lock`, {
++        method: 'POST',
++        body: JSON.stringify({ on }),
++      });
++      void load();
++    } catch {
++      setError('That did not go through. Try again in a moment.');
 +    }
 +  };
 +
@@ -2560,6 +2608,7 @@ index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f3
 +                  <p className="devices-card-meta">
 +                    Talking to <strong>{agentName(device.selected_agent)}</strong>
 +                    {device.firmware ? ` · Firmware ${device.firmware}` : ''}
++                    {device.locked ? ' · Locked' : ''}
 +                  </p>
 +                </div>
 +                <Button
@@ -2571,6 +2620,22 @@ index 0000000000000000000000000000000000000000..485a2e489264a1e8c8be872a0b4237f3
 +                  <PlaceIcon size={14} />
 +                  {pinged === device.id ? 'Ping sent' : 'Find Me'}
 +                </Button>
++                {device.locked !== null && (
++                  <Button
++                    variant="outline"
++                    size="sm"
++                    onClick={() => void setLock(device, !device.locked)}
++                    disabled={device.lock_pending !== null}
++                  >
++                    {device.lock_pending === 'lock'
++                      ? 'Locking…'
++                      : device.lock_pending === 'unlock'
++                        ? 'Unlocking…'
++                        : device.locked
++                          ? 'Unlock'
++                          : 'Lock'}
++                  </Button>
++                )}
 +                <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)}>
 +                  Remove
 +                </Button>
