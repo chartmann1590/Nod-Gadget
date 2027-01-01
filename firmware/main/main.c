@@ -409,8 +409,7 @@ static void handle(const ui_event_t *evt)
         s_phone_ring = g_ringing = evt->yes;
         ui_findme(evt->yes ? "phone" : NULL);
         break;
-    case UI_EVT_LOCK:
-        nod_settings_save();
+    case UI_EVT_LOCK: // saved already
         if (evt->yes && net_setup_active()) net_setup_stop();
         ESP_LOGI(TAG, "%s from the phone app", evt->yes ? "locked" : "unlocked");
         break;

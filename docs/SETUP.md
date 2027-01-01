@@ -263,7 +263,7 @@ Only a paired phone can unlock it.
   it opens up, and you pair it again.
 - The lock keeps people from using the gadget. It does not encrypt what is stored on it, so if it
   is stolen, remove it in Nod and change your Wi-Fi password.
-- It needs firmware 1.3.0 and app 1.5.0 or newer.
+- It needs firmware 1.3.1 and app 1.5.0 or newer.
 
 To save its battery, the gadget asks Nod for news only every 40 seconds or so once its
 screen has been off for five minutes. **Find Me** in Nod can take a

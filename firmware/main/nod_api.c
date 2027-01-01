@@ -67,6 +67,17 @@ esp_err_t nod_settings_save(void)
     return err;
 }
 
+esp_err_t nod_lock_save(void)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(nvs, "lock", g_settings.owner_lock);
+    if (err == ESP_OK) err = nvs_commit(nvs);
+    nvs_close(nvs);
+    return err;
+}
+
 void nod_forget_pairing(void)
 {
     g_settings.paired = false;

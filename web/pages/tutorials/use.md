@@ -44,7 +44,7 @@ With the screen off, the gadget also saves its battery. It sleeps between checks
 
 Leaving it somewhere? Press **Lock my gadget** in the app while the gadget is connected. It then shows only "Locked", and nobody can talk to Nod, see your tasks or approve anything. It stays locked after a restart, and it can still ring. Press **Unlock my gadget** to use it again.
 
-This needs firmware 1.3.0 and app 1.5.0 or newer.
+This needs firmware 1.3.1 and app 1.5.0 or newer.
 
 ## Lost it?
 

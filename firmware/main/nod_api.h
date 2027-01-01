@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.3.0"
+#define NOD_FIRMWARE_VERSION "1.3.1"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
 #define NOD_MAX_TASKS 16
@@ -29,6 +29,7 @@ extern volatile bool g_ringing; // Find Me is on
 
 esp_err_t nod_settings_load(void);
 esp_err_t nod_settings_save(void);
+esp_err_t nod_lock_save(void); // only owner_lock. Needs a stack in internal memory too
 void nod_forget_pairing(void);
 
 // A kept-open connection. Each task owns one; never share between tasks.
