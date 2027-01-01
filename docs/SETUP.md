@@ -252,6 +252,19 @@ look around that spot. The location stays on your phone.
   Walls reflect the signal, so the arrow is a good guess and not exact.
 - Out of reach, an arrow leads to the saved location and shows how far it is.
 
+**Lock my gadget** in the app makes it useless to anyone else, such as when you leave
+it somewhere. It then shows only "Locked": no talking, no tasks, no approvals, no
+settings and no new phones, also after a restart. Ringing and **Find Me** still work.
+Only a paired phone can unlock it.
+
+- It works while the app is connected to the gadget, so in Bluetooth reach. Out of reach,
+  choose **Remove** under Devices in Nod, which cancels its key.
+- No phone to unlock it with? Choose **Remove** in Nod too. Once the gadget is online
+  it opens up, and you pair it again.
+- The lock keeps people from using the gadget. It does not encrypt what is stored on it, so if it
+  is stolen, remove it in Nod and change your Wi-Fi password.
+- It needs firmware 1.3.0 and app 1.5.0 or newer.
+
 To save its battery, the gadget asks Nod for news only every 40 seconds or so once its
 screen has been off for five minutes. **Find Me** in Nod can take a
 minute or two to start. **Ring my gadget** in the app rings within seconds.

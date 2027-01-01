@@ -55,9 +55,17 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static void on_event(const ui_event_t *evt)
 {
     switch (evt->type) {
+    case UI_EVT_LOCK:
+        if (evt->yes) { // no more talking, and no reply read out to a stranger
+            s_interrupt = true;
+            audio_play_stop();
+        }
+        xQueueSend(s_sync_q, evt, 0);
+        break;
     case UI_EVT_TALK_DOWN:
     case UI_EVT_TURN_STOP:
     case UI_EVT_ASK:
+        if (g_settings.owner_lock) break;
         s_interrupt = true;
         audio_play_stop();
         // fall through
@@ -179,7 +187,7 @@ static void ask(const char *type, const uint8_t *data, size_t len)
 
 static void record_and_ask(void)
 {
-    if (!g_settings.paired) return;
+    if (!g_settings.paired || g_settings.owner_lock) return;
     while (audio_playing()) vTaskDelay(pdMS_TO_TICKS(10));
     if (audio_record_start() != ESP_OK) {
         ui_turn_error("The microphone did not start.");
@@ -189,7 +197,7 @@ static void record_and_ask(void)
     ui_listening(true);
     ui_event_t evt;
     bool held = true;
-    while (held && !audio_record_full()) {
+    while (held && !audio_record_full() && !g_settings.owner_lock) {
         ui_level(audio_input_level());
         if (xQueueReceive(s_voice_q, &evt, pdMS_TO_TICKS(60)) != pdTRUE) continue;
         if (evt.type == UI_EVT_TALK_UP) {
@@ -205,6 +213,7 @@ static void record_and_ask(void)
     s_talking = false;
     ui_wake(); // restart the pocket timer from here
     s_interrupt = false;
+    if (g_settings.owner_lock) return;
     if (err != ESP_OK || ms < MIN_RECORDING_MS) {
         ui_status("Hold, then speak");
         ui_show_home();
@@ -399,6 +408,11 @@ static void handle(const ui_event_t *evt)
         audio_play_stop();
         s_phone_ring = g_ringing = evt->yes;
         ui_findme(evt->yes ? "phone" : NULL);
+        break;
+    case UI_EVT_LOCK:
+        nod_settings_save();
+        if (evt->yes && net_setup_active()) net_setup_stop();
+        ESP_LOGI(TAG, "%s from the phone app", evt->yes ? "locked" : "unlocked");
         break;
     case UI_EVT_RESTART:
         vTaskDelay(pdMS_TO_TICKS(500)); // let the answer reach the phone
@@ -650,7 +664,7 @@ static void console_task(void *arg)
         } else if (!strcmp(line, "wake")) ui_wake();
         else if (!strcmp(line, "lock")) ui_lock();
         else if (!strcmp(line, "power")) board_power_dump();
-        else if (!strncmp(line, "wifi ", 5)) {
+        else if (!strncmp(line, "wifi ", 5) && !g_settings.owner_lock) {
             char *tab = strchr(line, '\t');
             if (tab) *tab++ = 0;
             net_add(line + 5, tab ? tab : "");
@@ -672,10 +686,10 @@ static void console_task(void *arg)
             ui_event_t e = {.type = UI_EVT_SHOT};
             xQueueSend(s_sync_q, &e, 0); // needs that task's bigger stack
         } else if (!strcmp(line, "info"))
-            ESP_LOGI(TAG, "up %lu s, internal %u (low %u), psram %u, rssi %d, locked %d",
+            ESP_LOGI(TAG, "up %lu s, internal %u (low %u), psram %u, rssi %d, locked %d, owner lock %d",
                      (unsigned long)(now_ms() / 1000), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
-                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), net_rssi(), ui_locked());
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), net_rssi(), ui_locked(), g_settings.owner_lock);
     }
 }
 #endif

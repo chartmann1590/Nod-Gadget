@@ -422,6 +422,7 @@ static cJSON *state(void)
     cJSON_AddNumberToObject(j, "brightness", g_settings.brightness);
     cJSON_AddNumberToObject(j, "sleep", g_settings.sleep_s);
     cJSON_AddBoolToObject(j, "ringing", g_ringing);
+    cJSON_AddBoolToObject(j, "locked", g_settings.owner_lock);
     cJSON_AddNumberToObject(j, "uptime", (double)(esp_timer_get_time() / 1000000));
     cJSON_AddNumberToObject(j, "freeMemory", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     return j;
@@ -467,6 +468,15 @@ static void handle(const cJSON *j)
         const char *agent = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(j, "agent"));
         if (agent) emit(UI_EVT_AGENT, agent, false);
     } else if (!strcmp(what, "ring")) emit(UI_EVT_RING, NULL, cJSON_IsTrue(on));
+    else if (!strcmp(what, "lock")) {
+        if (!cJSON_IsBool(on)) error = "Bad request";
+        else if (!g_settings.paired) error = "Connect the gadget to Nod first.";
+        else {
+            g_settings.owner_lock = cJSON_IsTrue(on); // at once: the sync task can be waiting for Nod
+            ui_owner_lock();
+            emit(UI_EVT_LOCK, NULL, g_settings.owner_lock);
+        }
+    }
     else if (!strcmp(what, "off")) emit(UI_EVT_POWER_OFF, NULL, false);
     else if (!strcmp(what, "restart")) emit(UI_EVT_RESTART, NULL, false);
     else if (!strcmp(what, "unpair")) emit(UI_EVT_UNPAIR, NULL, false);
@@ -563,7 +573,7 @@ static bool is_ours(uint16_t conn) // a phone paired earlier
     return false;
 }
 
-static bool pairing_allowed(void) { return !ui_locked() && (s_allow || net_setup_active() || !g_settings.paired); }
+static bool pairing_allowed(void) { return !ui_locked() && !g_settings.owner_lock && (s_allow || net_setup_active() || !g_settings.paired); }
 
 static int on_gap(struct ble_gap_event *e, void *arg);
 

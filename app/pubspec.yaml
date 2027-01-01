@@ -1,7 +1,7 @@
 name: nod_gadget
 description: Companion app for the Nod Gadget
 publish_to: 'none'
-version: 1.4.0+6
+version: 1.5.0+7
 
 environment:
   sdk: ^3.14.4

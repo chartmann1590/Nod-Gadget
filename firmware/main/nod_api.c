@@ -41,8 +41,11 @@ esp_err_t nod_settings_load(void)
     nvs_get_i32(nvs, "volume", &g_settings.volume);
     nvs_get_i32(nvs, "bright", &g_settings.brightness);
     nvs_get_i32(nvs, "sleep", &g_settings.sleep_s);
+    uint8_t lock = 0;
+    nvs_get_u8(nvs, "lock", &lock);
     nvs_close(nvs);
     g_settings.paired = g_settings.device_token[0] != 0;
+    g_settings.owner_lock = lock && g_settings.paired;
     return ESP_OK;
 }
 
@@ -58,6 +61,7 @@ esp_err_t nod_settings_save(void)
     nvs_set_i32(nvs, "volume", g_settings.volume);
     nvs_set_i32(nvs, "bright", g_settings.brightness);
     nvs_set_i32(nvs, "sleep", g_settings.sleep_s);
+    nvs_set_u8(nvs, "lock", g_settings.owner_lock);
     err = nvs_commit(nvs);
     nvs_close(nvs);
     return err;
@@ -66,6 +70,9 @@ esp_err_t nod_settings_save(void)
 void nod_forget_pairing(void)
 {
     g_settings.paired = false;
+    // Nothing left to protect, and the way back in for an owner without the
+    // phone: remove the gadget in Nod.
+    g_settings.owner_lock = false;
     g_settings.device_token[0] = g_settings.device_id[0] = 0;
     strlcpy(g_settings.selected_agent, NOD_AUTO_ID, sizeof(g_settings.selected_agent));
     nod_settings_save();
