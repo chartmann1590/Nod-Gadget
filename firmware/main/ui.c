@@ -62,7 +62,7 @@ static int s_pair_len;
 static uint32_t s_wait_start, s_wake_tick;
 static esp_lcd_panel_handle_t s_panel;
 
-static lv_obj_t *scr_home, *scr_pair, *scr_agents, *scr_tasks, *scr_turn, *scr_appr, *scr_find, *scr_set, *scr_off, *scr_setup, *scr_phone, *scr_update, *scr_question;
+static lv_obj_t *scr_home, *scr_pair, *scr_agents, *scr_tasks, *scr_turn, *scr_appr, *scr_find, *scr_set, *scr_off, *scr_setup, *scr_phone, *scr_update, *scr_question, *scr_lock;
 static lv_obj_t *phone_hint, *phone_pin, *phone_forget, *update_arc, *update_label;
 static lv_obj_t *slider_volume, *slider_bright;
 static lv_obj_t *setup_qr, *setup_name;
@@ -90,6 +90,13 @@ static void emit(ui_event_type_t type, const char *arg, bool yes)
     ui_event_t evt = {.type = type, .yes = yes};
     if (arg) strlcpy(evt.arg, arg, sizeof(evt.arg));
     if (s_emit) s_emit(&evt);
+}
+
+// The only way to change screens. While the owner has it locked, just these show.
+static void show(lv_obj_t *s)
+{
+    if (g_settings.owner_lock && s != scr_find && s != scr_update && s != scr_off) s = scr_lock;
+    lv_screen_load(s);
 }
 
 // ---------------- Building blocks ----------------
@@ -205,7 +212,7 @@ static const nod_agent_t *agent_by_id(const char *id)
 static bool in_session(void) // screens that approvals and replies must not replace
 {
     lv_obj_t *now = lv_screen_active();
-    return now == scr_pair || now == scr_find || now == scr_off || now == scr_setup || !lv_obj_has_flag(listen_box, LV_OBJ_FLAG_HIDDEN);
+    return now == scr_pair || now == scr_find || now == scr_off || now == scr_setup || now == scr_lock || !lv_obj_has_flag(listen_box, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Approve works once the card has been there for a moment and was read to its end.
@@ -247,16 +254,16 @@ static void show_approval(void)
         // A finger that is already down was meant for something else.
         for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) lv_indev_wait_release(i);
         approval_refresh();
-        lv_screen_load(scr_appr);
+        show(scr_appr);
         return;
     }
-    if (lv_screen_active() == scr_appr) lv_screen_load(s_turn_active ? scr_turn : scr_home);
+    if (lv_screen_active() == scr_appr) show(s_turn_active ? scr_turn : scr_home);
 }
 
 static void go_home(lv_event_t *e)
 {
     (void)e;
-    lv_screen_load(scr_home);
+    show(scr_home);
 }
 
 static void refresh_home_agent(void)
@@ -273,7 +280,7 @@ static void agent_clicked(lv_event_t *e)
     strlcpy(s_data->selected_agent, id, sizeof(s_data->selected_agent));
     refresh_home_agent();
     emit(UI_EVT_AGENT, id, false);
-    lv_screen_load(scr_home);
+    show(scr_home);
 }
 
 static void open_agents(lv_event_t *e)
@@ -292,7 +299,7 @@ static void open_agents(lv_event_t *e)
         lv_obj_add_event_cb(r, agent_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
     lv_obj_scroll_to_y(agents_list, 0, LV_ANIM_OFF);
-    lv_screen_load(scr_agents);
+    show(scr_agents);
 }
 
 static void question_clicked(lv_event_t *e)
@@ -302,7 +309,7 @@ static void question_clicked(lv_event_t *e)
     lv_label_set_text(question_title, s_data->tasks[i].title);
     lv_label_set_text(question_text, s_data->tasks[i].question);
     lv_obj_scroll_to_y(question_box, 0, LV_ANIM_OFF);
-    lv_screen_load(scr_question);
+    show(scr_question);
 }
 
 // The home screen tells how many tasks wait for the owner.
@@ -339,7 +346,7 @@ static void open_tasks(lv_event_t *e)
     (void)e;
     fill_tasks();
     lv_obj_scroll_to_y(tasks_list, 0, LV_ANIM_OFF);
-    lv_screen_load(scr_tasks);
+    show(scr_tasks);
 }
 
 static uint32_t millis(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
@@ -423,7 +430,7 @@ static void open_settings(lv_event_t *e)
     show_settings_values();
     show_settings_info();
     lv_obj_scroll_to_y(set_list, 0, LV_ANIM_OFF);
-    lv_screen_load(scr_set);
+    show(scr_set);
 }
 
 static void slider_event(lv_event_t *e)
@@ -475,7 +482,7 @@ static void phone_clicked(lv_event_t *e)
     (void)e;
     ble_allow_pairing(true);
     show_phone(ble_connected() ? UI_PHONE_CONNECTED : UI_PHONE_GONE, 0);
-    lv_screen_load(scr_phone);
+    show(scr_phone);
 }
 
 static void phone_done(lv_event_t *e)
@@ -483,7 +490,7 @@ static void phone_done(lv_event_t *e)
     (void)e;
     ble_allow_pairing(false);
     // At once: the event may have to wait for a slow network request.
-    if (g_settings.paired && !net_setup_active()) lv_screen_load(scr_home);
+    if (g_settings.paired && !net_setup_active()) show(scr_home);
     else emit(UI_EVT_PHONE_DONE, NULL, false);
 }
 
@@ -536,7 +543,7 @@ static void turn_clicked(lv_event_t *e)
 {
     (void)e;
     emit(UI_EVT_TURN_STOP, NULL, false);
-    lv_screen_load(scr_home);
+    show(scr_home);
 }
 
 static void approval_clicked(lv_event_t *e)
@@ -553,7 +560,7 @@ static void approval_later(lv_event_t *e)
 {
     (void)e;
     strlcpy(s_approval_hidden, s_approval_id, sizeof(s_approval_hidden));
-    lv_screen_load(scr_home);
+    show(scr_home);
 }
 
 static void found_clicked(lv_event_t *e)
@@ -748,6 +755,13 @@ static void build(void)
     scr_off = screen();
     text(scr_off, "Powering off", F28, COL_TEXT, 216, 300);
 
+    // Locked from the phone app
+    scr_lock = screen();
+    text(scr_lock, "Locked", F48, COL_TEXT, 160, 300);
+    lv_obj_t *how = text(scr_lock, "Unlock it in the Nod Gadget app on your phone", F20, COL_MUTED, 236, 300);
+    lv_label_set_long_mode(how, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(how, 2 * lv_font_get_line_height(F20));
+
     // Phone app
     scr_phone = screen();
     text(scr_phone, "Phone app", F28, COL_TEXT, 62, 240);
@@ -904,7 +918,15 @@ void ui_init(esp_lcd_panel_handle_t panel, void (*on_event)(const ui_event_t *ev
     lvgl_port_unlock();
 }
 
-void ui_show_home(void) { LOCKED(s_turn_active = false; s_wait_state[0] = 0; lv_screen_load(scr_home)); }
+void ui_show_home(void) { LOCKED(s_turn_active = false; s_wait_state[0] = 0; show(scr_home)); }
+
+void ui_owner_lock(void)
+{
+    LOCKED(
+        s_turn_active = false; s_wait_state[0] = 0;
+        lv_obj_t *now = lv_screen_active();
+        if (now != scr_find && now != scr_update && now != scr_off) show(scr_home));
+}
 
 void ui_show_pairing(const char *message)
 {
@@ -912,7 +934,7 @@ void ui_show_pairing(const char *message)
         s_pair_len = 0; s_pair[0] = 0; s_turn_active = false; s_have_data = false;
         lv_label_set_text(pair_code, "- - - - - -");
         lv_label_set_text(pair_hint, message ? message : "In Nod: Devices, Add device");
-        lv_screen_load(scr_pair));
+        show(scr_pair));
 }
 
 void ui_show_setup(const char *name, const char *password)
@@ -922,7 +944,7 @@ void ui_show_setup(const char *name, const char *password)
     LOCKED(
         lv_qrcode_update(setup_qr, code, strlen(code));
         lv_label_set_text_fmt(setup_name, "%s\nPassword  %s\nPage  192.168.4.1", name, password);
-        lv_screen_load(scr_setup));
+        show(scr_setup));
 }
 
 void ui_phone(ui_phone_t what, uint32_t pin)
@@ -931,7 +953,7 @@ void ui_phone(ui_phone_t what, uint32_t pin)
         show_phone(what, pin);
         if (what == UI_PHONE_PIN) {
             s_wake_tick = lv_tick_get();
-            lv_screen_load(scr_phone);
+            show(scr_phone);
         });
 }
 
@@ -939,11 +961,11 @@ void ui_updating(int percent)
 {
     LOCKED(
         s_wake_tick = lv_tick_get();
-        if (percent < 0) lv_screen_load(scr_home);
+        if (percent < 0) show(scr_home);
         else {
             lv_arc_set_value(update_arc, percent);
             lv_label_set_text_fmt(update_label, "%d%%", percent);
-            if (lv_screen_active() != scr_update) lv_screen_load(scr_update);
+            if (lv_screen_active() != scr_update) show(scr_update);
         });
 }
 
@@ -1023,7 +1045,7 @@ void ui_turn_wait(const char *state, const char *transcript)
             lv_label_set_text(turn_text, "");
             lv_label_set_text(turn_btn_label, "Home");
             lv_obj_scroll_to_y(turn_box, 0, LV_ANIM_OFF);
-            lv_screen_load(scr_turn);
+            show(scr_turn);
         }
         strlcpy(s_wait_state, state, sizeof(s_wait_state));
         if (transcript) lv_label_set_text(turn_text, transcript));
@@ -1041,7 +1063,7 @@ void ui_turn_reply(const char *agent_id, const char *agent_name, const char *val
         lv_label_set_text(turn_state, speaking ? "Getting audio..." : "");
         lv_label_set_text(turn_btn_label, speaking ? "Stop" : "Home");
         lv_obj_scroll_to_y(turn_box, 0, LV_ANIM_OFF);
-        if (!in_session()) lv_screen_load(scr_turn));
+        if (!in_session()) show(scr_turn));
 }
 
 void ui_turn_speaking(bool speaking)
@@ -1059,7 +1081,7 @@ void ui_turn_error(const char *value)
         lv_label_set_text(turn_state, "");
         lv_label_set_text(turn_text, value);
         lv_label_set_text(turn_btn_label, "Home");
-        if (!in_session()) lv_screen_load(scr_turn));
+        if (!in_session()) show(scr_turn));
 }
 
 void ui_approval_result(const char *id, bool sent)
@@ -1067,7 +1089,7 @@ void ui_approval_result(const char *id, bool sent)
     LOCKED(if (sent) {
         strlcpy(s_approval_hidden, id, sizeof(s_approval_hidden));
         if (lv_screen_active() == scr_appr && !strcmp(id, s_approval_id))
-            lv_screen_load(s_turn_active ? scr_turn : scr_home);
+            show(s_turn_active ? scr_turn : scr_home);
     } else if (!strcmp(id, s_approval_id)) {
         s_appr_sending = false;
         s_appr_failed = true;
@@ -1080,13 +1102,13 @@ void ui_findme(const char *command_id)
     LOCKED(if (command_id) {
         strlcpy(s_findme_id, command_id, sizeof(s_findme_id));
         lv_obj_add_flag(listen_box, LV_OBJ_FLAG_HIDDEN);
-        lv_screen_load(scr_find);
+        show(scr_find);
         if (!find_timer) find_timer = lv_timer_create(find_flash, 350, NULL);
     } else {
         if (find_timer) lv_timer_delete(find_timer);
         find_timer = NULL;
         s_wake_tick = lv_tick_get();
-        if (lv_screen_active() == scr_find) lv_screen_load(s_turn_active ? scr_turn : scr_home);
+        if (lv_screen_active() == scr_find) show(s_turn_active ? scr_turn : scr_home);
     });
 }
 
@@ -1097,7 +1119,7 @@ void ui_save_power(void) { LOCKED(board_power_save(s_locked && !board_usb_power(
 void ui_lock(void) { LOCKED(set_locked(true)); }
 void ui_wake(void) { LOCKED(set_locked(false)); }
 
-void ui_powering_off(void) { LOCKED(set_locked(false); lv_screen_load(scr_off)); }
+void ui_powering_off(void) { LOCKED(set_locked(false); show(scr_off)); }
 
 bool ui_locked(void) { return s_locked; }
 

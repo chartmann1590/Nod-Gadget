@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.4.0';
+const appVersion = '1.5.0';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
@@ -71,6 +71,7 @@ class GadgetState {
   int get brightness => _number('brightness');
   int get sleep => _number('sleep');
   bool get ringing => _flag('ringing');
+  bool get locked => _flag('locked');
   Duration get uptime => Duration(seconds: _number('uptime'));
   int get freeMemory => _number('freeMemory');
 
@@ -453,6 +454,13 @@ class Gadget extends ChangeNotifier {
   Future<void> ring(bool on) async {
     await _call('ring', {'on': on});
     state = state?.copyWith({'ringing': on});
+    notifyListeners();
+  }
+
+  /// Makes the gadget useless to anyone without this phone, until unlocked.
+  Future<void> lock(bool on) async {
+    await _call('lock', {'on': on});
+    state = state?.copyWith({'locked': on});
     notifyListeners();
   }
 

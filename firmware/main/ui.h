@@ -22,6 +22,7 @@ typedef enum {
     UI_EVT_SETUP_DONE,
     UI_EVT_RING,       // from the phone app: yes = start Find Me
     UI_EVT_RESTART,
+    UI_EVT_LOCK,       // from the phone app: g_settings.owner_lock changed, yes = on
     UI_EVT_UNPAIR,     // forget the Nod server's pairing
     UI_EVT_PHONE_FORGET,
     UI_EVT_PHONE_DONE, // left the phone page
@@ -66,7 +67,8 @@ int ui_pause(int ms); // how long to wait: ms, or with the screen off until the 
 void ui_lock(void); // pocket mode: screen off, touch ignored
 void ui_wake(void); // only ever from a physical button
 void ui_powering_off(void);
-bool ui_locked(void);
+bool ui_locked(void); // pocket mode, not the owner's lock
+void ui_owner_lock(void); // g_settings.owner_lock changed
 uint32_t ui_idle_ms(void); // since the last touch, or ui_wake()
 
 bool ui_screenshot_bmp(uint8_t **out, size_t *out_len); // caller frees

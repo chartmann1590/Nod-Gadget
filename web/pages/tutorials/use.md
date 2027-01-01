@@ -40,6 +40,12 @@ When the screen goes off, the touch screen is off too, so nothing happens by acc
 
 With the screen off, the gadget also saves its battery. It sleeps between checks, and after five minutes it asks Nod for news only every 40 seconds or so.
 
+## Lock it from your phone
+
+Leaving it somewhere? Press **Lock my gadget** in the app while the gadget is connected. It then shows only "Locked", and nobody can talk to Nod, see your tasks or approve anything. It stays locked after a restart, and it can still ring. Press **Unlock my gadget** to use it again.
+
+This needs firmware 1.3.0 and app 1.5.0 or newer.
+
 ## Lost it?
 
 Make it ring: **Ring my gadget** in the app, or **Find Me** under Devices in Nod, which can take a minute or two to start. **Show me the way** in the app leads you to it: it shows how close you are, and an arrow after you turn around once.
