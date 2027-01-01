@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -16,12 +17,18 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         app.screen = this
+        keepScreenOn()
         askForNotifications()
     }
 
     override fun onPause() {
         app.screen = null
         super.onPause()
+    }
+
+    fun keepScreenOn() {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (app.screenOn) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     /** Once a gadget is connected. Android itself stops asking after two refusals. */

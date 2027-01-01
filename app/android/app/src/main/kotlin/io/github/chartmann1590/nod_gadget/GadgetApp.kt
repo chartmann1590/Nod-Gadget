@@ -16,6 +16,8 @@ class GadgetApp : Application() {
     lateinit var engine: FlutterEngine
         private set
     var screen: MainActivity? = null // while it is in front
+    var screenOn = false // during an update
+        private set
     var askedNotifications = false
     var statusTitle = "Nod Gadget"
         private set
@@ -55,6 +57,11 @@ class GadgetApp : Application() {
                     result.success(AppUpdate.install(screen ?: this, call.arguments as String))
                 } catch (e: Exception) {
                     result.error("install", e.message, null)
+                }
+                "screenOn" -> {
+                    screenOn = call.arguments == true
+                    screen?.keepScreenOn()
+                    result.success(null)
                 }
                 "busy" -> {
                     wakeLock.acquire((call.arguments as? Int ?: 10_000).toLong())

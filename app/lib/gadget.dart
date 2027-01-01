@@ -18,7 +18,7 @@ const _toPhone = '7d1c0003-6e6f-4467-8164-676574000000';
 const _releases = 'https://api.github.com/repos/chartmann1590/Nod-Gadget/releases/latest';
 
 /// The same as in pubspec.yaml; a test compares them.
-const appVersion = '1.5.0';
+const appVersion = '1.5.1';
 
 enum Phase { loading, noGadget, bluetoothOff, away, connecting, ready }
 
@@ -411,7 +411,11 @@ class Gadget extends ChangeNotifier {
 
   void _onTraffic(int bytes) {
     traffic += bytes;
-    // Keep the phone awake for the rest of this exchange.
+    _stayAwake();
+  }
+
+  /// Keeps the phone awake for the rest of this exchange, also with a dark screen.
+  void _stayAwake() {
     final now = DateTime.now();
     if (Platform.isAndroid && now.difference(_lastBusy).inSeconds >= 5) {
       _lastBusy = now;
@@ -524,6 +528,17 @@ class Gadget extends ChangeNotifier {
 
   Future<Uint8List> downloadFirmware(Release release) => _download(release.file, maxFirmware);
 
+  /// Keeps the screen on during an update. A phone that falls asleep would end it.
+  Future<T> withScreenOn<T>(Future<T> Function() work) async {
+    final channel = Platform.isAndroid ? _background : phoneChannel;
+    channel.invokeMethod<void>('screenOn', true).ignore();
+    try {
+      return await work();
+    } finally {
+      channel.invokeMethod<void>('screenOn', false).ignore();
+    }
+  }
+
   Future<void> install(Uint8List image, void Function(double) onProgress) async {
     checkFirmware(image);
     final link = _link;
@@ -531,7 +546,10 @@ class Gadget extends ChangeNotifier {
     if (Platform.isAndroid) {
       UniversalBle.requestConnectionPriority(id!, BleConnectionPriority.highPerformance).ignore();
     }
-    await link.update(image, onProgress);
+    await link.update(image, (progress) {
+      _stayAwake();
+      onProgress(progress);
+    });
   }
 
   Future<Uint8List> _download(
