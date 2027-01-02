@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "esp_http_client.h"
 
-#define NOD_FIRMWARE_VERSION "1.2.1"
+#define NOD_FIRMWARE_VERSION "1.4.1"
 #define NOD_AUTO_ID "auto"
 #define NOD_MAX_AGENTS 12
 #define NOD_MAX_TASKS 16
@@ -18,6 +18,7 @@ typedef struct {
     char device_id[48];
     char selected_agent[48]; // bot id, "nod", or "auto"
     bool paired;
+    bool owner_lock;     // locked from the phone app or Nod: of no use to anyone else. Only ever while paired
     int32_t volume;     // 0..100
     int32_t brightness; // 10..100
     int32_t sleep_s;    // screen off after this long untouched
@@ -28,6 +29,7 @@ extern volatile bool g_ringing; // Find Me is on
 
 esp_err_t nod_settings_load(void);
 esp_err_t nod_settings_save(void);
+esp_err_t nod_lock_save(void); // only owner_lock. Needs a stack in internal memory too
 void nod_forget_pairing(void);
 
 // A kept-open connection. Each task owns one; never share between tasks.
@@ -57,6 +59,8 @@ typedef struct {
     char selected_agent[48];
     char find_me_id[48];    // empty when none
     char screenshot_id[48]; // empty when none
+    char lock_id[48];       // empty when none: lock or unlock, as in lock_on
+    bool lock_on;
     nod_agent_t agents[NOD_MAX_AGENTS];
     int agent_count;
     nod_approval_t approvals[NOD_MAX_APPROVALS];

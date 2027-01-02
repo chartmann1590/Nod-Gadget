@@ -16,6 +16,8 @@ class GadgetApp : Application() {
     lateinit var engine: FlutterEngine
         private set
     var screen: MainActivity? = null // while it is in front
+    var screenOn = false // during an update
+        private set
     var askedNotifications = false
     var statusTitle = "Nod Gadget"
         private set
@@ -45,6 +47,11 @@ class GadgetApp : Application() {
                     statusTitle = call.argument<String>("title") ?: statusTitle
                     statusText = call.argument<String>("text") ?: statusText
                     if (RelayService.running) RelayService.start(this)
+                    result.success(null)
+                }
+                "screenOn" -> {
+                    screenOn = call.arguments == true
+                    screen?.keepScreenOn()
                     result.success(null)
                 }
                 "busy" -> {

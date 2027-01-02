@@ -9,7 +9,7 @@ alt: A terminal in which the script ends with the words Done, Nod answers gadget
 ## Before you start
 
 - Wait until Nod is not working on something. It is away for less than a minute at the end.
-- The add-on is made for **Nod 0.11.4**. Update an older Nod first.
+- The add-on fits **Nod 0.11.4** and Nod's source of **December 26, 2026**. Update an older Nod first.
 - On Windows, use a WSL or Git Bash window for the commands.
 
 ## Run the script

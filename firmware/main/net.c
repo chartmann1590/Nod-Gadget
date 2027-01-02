@@ -529,6 +529,8 @@ static esp_err_t post_action(httpd_req_t *req)
     if (!from_page(req) || httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK ||
         strncmp(type, "application/json", 16))
         return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Open http://192.168.4.1");
+    // Another server or pairing would lift the owner's lock.
+    if (g_settings.owner_lock) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Locked");
     if (req->content_len >= sizeof(body)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Too long");
     size_t got = 0;
     while (got < req->content_len) {

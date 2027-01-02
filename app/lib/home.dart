@@ -36,7 +36,8 @@ class HomePage extends StatelessWidget {
     final (headline, detail) = switch (gadget.phase) {
       Phase.bluetoothOff => ('Bluetooth is off', 'Turn it on to reach your gadget.'),
       Phase.away => ('Out of reach', 'It connects by itself when it is on and near you.'),
-      _ when state!.online && state.via == 'phone' => ('Online through this phone', 'Nod is a button press away.'),
+      _ when state!.locked => ('Locked', 'Nobody can use it until you unlock it here.'),
+      _ when state.online && state.via == 'phone' => ('Online through this phone', 'Nod is a button press away.'),
       _ when state.online => ('Online on ${state.wifi}', 'Nod is a button press away.'),
       _ when state.via == 'none' => (
         'No internet',
@@ -104,6 +105,14 @@ class HomePage extends StatelessWidget {
             label: Text(state.ringing ? 'Stop ringing' : 'Ring my gadget'),
           ),
           const SizedBox(height: 12),
+          if (state.paired) ...[
+            OutlinedButton.icon(
+              onPressed: () => attempt(context, () => gadget.lock(!state.locked)),
+              icon: Icon(state.locked ? Icons.lock_open_outlined : Icons.lock_outlined),
+              label: Text(state.locked ? 'Unlock my gadget' : 'Lock my gadget'),
+            ),
+            const SizedBox(height: 12),
+          ],
         ],
         if (here || gadget.place != null) ...[
           OutlinedButton.icon(
@@ -420,7 +429,9 @@ class _Menu extends StatelessWidget {
           onPressed: () => _run(
             context,
             'Remove from this phone',
-            'The gadget keeps its Wi-Fi and stays connected to Nod.',
+            gadget.state?.locked ?? false
+                ? 'It stays locked, and this phone can no longer unlock it. Unlock it first.'
+                : 'The gadget keeps its Wi-Fi and stays connected to Nod.',
             gadget.forget,
           ),
           child: const Text('Remove from this phone'),
@@ -530,9 +541,11 @@ class _FirmwarePageState extends State<FirmwarePage> {
       _result = null;
     });
     try {
-      await widget.gadget.install(await image(), (p) {
-        if (mounted && ((p - (_progress ?? 0)).abs() > 0.004 || p == 1)) setState(() => _progress = p);
-      });
+      await widget.gadget.withScreenOn(
+        () async => widget.gadget.install(await image(), (p) {
+          if (mounted && ((p - (_progress ?? 0)).abs() > 0.004 || p == 1)) setState(() => _progress = p);
+        }),
+      );
       _result = 'Installed. The gadget is restarting with version $version.';
     } on Exception catch (e) {
       _result = '$e The gadget keeps its current version.';

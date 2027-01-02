@@ -52,6 +52,21 @@ class _BluetoothOff extends UniversalBlePlatform {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Lockable extends Gadget {
+  _Lockable() {
+    phase = Phase.ready;
+    id = 'x';
+    state = sample;
+  }
+  final asked = <bool>[];
+  @override
+  Future<void> lock(bool on) async {
+    asked.add(on);
+    state = state!.copyWith({'locked': on});
+    notifyListeners();
+  }
+}
+
 var _heading = 0.0;
 Stream<double> _turning() => Stream.periodic(const Duration(milliseconds: 100), (i) => _heading = i * 6.0 % 360);
 
@@ -72,6 +87,10 @@ void main() {
     expect(gadget.phase, Phase.ready);
     await gadget.set({'volume': 10});
     expect(gadget.state!.volume, 10);
+    await gadget.lock(true);
+    await gadget.refresh();
+    expect(gadget.state!.locked, isTrue);
+    await gadget.lock(false);
     await gadget.addNetwork('Cafe', 'secret');
     await gadget.forgetNetwork('Home');
     expect(gadget.state!.savedNetworks, ['Cafe']);
@@ -109,6 +128,44 @@ void main() {
     }
   });
 
+  testWidgets('the lock button asks the gadget and then offers to unlock', (tester) async {
+    tester.view
+      ..physicalSize = const Size(412, 1500)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gadget = _Lockable();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: nodTheme(Brightness.dark),
+        home: ListenableBuilder(listenable: gadget, builder: (_, _) => HomePage(gadget)),
+      ),
+    );
+    await tester.tap(find.text('Lock my gadget'));
+    await tester.pump();
+    expect(find.text('Locked'), findsOneWidget);
+    await tester.tap(find.text('Unlock my gadget'));
+    await tester.pump();
+    expect(gadget.asked, [true, false]);
+    expect(find.text('Lock my gadget'), findsOneWidget);
+  });
+
+  testWidgets('the screen stays on during an update, and not after one that fails', (tester) async {
+    final calls = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phoneChannel, (call) async {
+      calls.add((call.method, call.arguments));
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phoneChannel, null));
+    await expectLater(
+      Gadget().withScreenOn<void>(() async {
+        expect(calls, [('screenOn', true)]);
+        throw StateError('lost');
+      }),
+      throwsStateError,
+    );
+    expect(calls, [('screenOn', true), ('screenOn', false)]);
+  });
+
   test('the app knows its own version', () {
     expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
   });
@@ -128,6 +185,7 @@ void main() {
     'nod': () => NodPage(at(Phase.ready, {'paired': false, 'server': ''}), first: true),
     'home': () => HomePage(at(Phase.ready)),
     'ringing': () => HomePage(at(Phase.ready, {'ringing': true, 'via': 'wifi'})),
+    'locked': () => HomePage(at(Phase.ready, {'locked': true})),
     'away': () => HomePage(at(Phase.away)),
     'lost': () => HomePage(
       at(Phase.away)

@@ -7,7 +7,7 @@
 // to this page, with the same tokens as Channels/Apps.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Loading, Notice } from '../ui/ui';
-import { MapPin, Shuffle, Smartphone } from '../ui/icons';
+import { AutoIcon, GadgetIcon, PlaceIcon } from '../ui/gadget-icons';
 import './devices.css';
 
 interface GadgetDevice {
@@ -19,6 +19,8 @@ interface GadgetDevice {
   battery: number | null;
   selected_agent: string;
   last_seen_at: string;
+  locked: boolean | null; // null: its firmware cannot be locked from here
+  lock_pending: 'lock' | 'unlock' | null;
 }
 
 interface AgentInfo {
@@ -133,6 +135,18 @@ export function Devices() {
     }
   };
 
+  const setLock = async (device: GadgetDevice, on: boolean) => {
+    try {
+      await api(`/api/gadget/devices/${device.id}/lock`, {
+        method: 'POST',
+        body: JSON.stringify({ on }),
+      });
+      void load();
+    } catch {
+      setError('That did not go through. Try again in a moment.');
+    }
+  };
+
   const copyAddress = async () => {
     try {
       await navigator.clipboard.writeText(address);
@@ -169,7 +183,7 @@ export function Devices() {
 
       <section className="devices-pair" aria-labelledby="devices-pair-title">
         <div className="devices-pair-icon" aria-hidden="true">
-          <Smartphone size={22} />
+          <GadgetIcon size={22} />
         </div>
         <div className="devices-pair-copy">
           <h2 id="devices-pair-title">Pair a Nod Gadget</h2>
@@ -235,7 +249,7 @@ export function Devices() {
         ) : devices.length === 0 ? (
           <div className="empty-state devices-empty">
             <span className="devices-empty-icon" aria-hidden="true">
-              <Smartphone size={26} />
+              <GadgetIcon size={26} />
             </span>
             <h2>No gadgets paired yet</h2>
             <p>Pair your Nod Gadget with the button above and it will show up here.</p>
@@ -245,7 +259,7 @@ export function Devices() {
             {devices.map((device) => (
               <li key={device.id} className="devices-card">
                 <span className="devices-card-icon" aria-hidden="true">
-                  <Smartphone size={20} />
+                  <GadgetIcon size={20} />
                 </span>
                 <div className="devices-card-main">
                   <p className="devices-card-name">
@@ -263,6 +277,7 @@ export function Devices() {
                   <p className="devices-card-meta">
                     Talking to <strong>{agentName(device.selected_agent)}</strong>
                     {device.firmware ? ` · Firmware ${device.firmware}` : ''}
+                    {device.locked ? ' · Locked' : ''}
                   </p>
                 </div>
                 <Button
@@ -271,9 +286,25 @@ export function Devices() {
                   onClick={() => void findMe(device)}
                   disabled={pinged === device.id}
                 >
-                  <MapPin size={14} aria-hidden="true" />
+                  <PlaceIcon size={14} />
                   {pinged === device.id ? 'Ping sent' : 'Find Me'}
                 </Button>
+                {device.locked !== null && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void setLock(device, !device.locked)}
+                    disabled={device.lock_pending !== null}
+                  >
+                    {device.lock_pending === 'lock'
+                      ? 'Locking…'
+                      : device.lock_pending === 'unlock'
+                        ? 'Unlocking…'
+                        : device.locked
+                          ? 'Unlock'
+                          : 'Lock'}
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)}>
                   Remove
                 </Button>
@@ -344,7 +375,7 @@ export function Devices() {
         <ul className="devices-agents-grid">
           <li className="devices-agent">
             <span className="devices-agent-avatar devices-agent-auto" aria-hidden="true">
-              <Shuffle size={22} />
+              <AutoIcon size={22} />
             </span>
             <p className="devices-agent-name">Auto</p>
             <p className="devices-agent-job">Nod routes each request to the right agent.</p>

@@ -144,11 +144,12 @@ address). `Device token required` is the right answer.
 
 ### If the add-on does not fit
 
-The add-on was made for **Nod 0.11.4**. Nod changes quickly, and a later version,
-or your own changes, can touch the same lines. An older Nod: update it first. A
-newer Nod, or your own changes:
+The add-on fits **Nod 0.11.4** and Nod's source of **December 26, 2026** (commit
+`390e9c1`). Nod changes quickly, and a later version, or your own changes, can
+touch the same lines. An older Nod: update it first. A newer Nod, or your own
+changes:
 
-- use the version it was made for: `git checkout nod-v0.11.4` in the Nod folder.
+- use a version that it fits: `git checkout nod-v0.11.4` in the Nod folder.
   Only on a new server: do not take a Nod that has already run back to an older
   version, because its data may be newer; or
 - see if this repository has a newer add-on: `git pull` in `Nod-Gadget`; or
@@ -251,9 +252,23 @@ look around that spot. The location stays on your phone.
   Walls reflect the signal, so the arrow is a good guess and not exact.
 - Out of reach, an arrow leads to the saved location and shows how far it is.
 
+**Lock my gadget** in the app, or **Lock** under Devices in Nod, makes it useless to anyone else, such as when you leave
+it somewhere. It then shows only "Locked": no talking, no tasks, no approvals, no
+settings and no new phones, also after a restart. Ringing and **Find Me** still work.
+Only a paired phone or your Nod can unlock it.
+
+- The app locks it at once, in Bluetooth reach. Nod locks it from anywhere, as soon as
+  the gadget is online: within seconds, or a minute or two when its screen has been off.
+- **Remove** in Nod also lifts the lock once the gadget is online, because its key is
+  gone then and it has to be paired again.
+- The lock keeps people from using the gadget. It does not encrypt what is stored on it, so if it
+  is stolen, remove it in Nod and change your Wi-Fi password.
+- The app needs version 1.5.0 and firmware 1.3.1 or newer. Nod needs firmware 1.4.0 and
+  the newest add-on ([Updating](#6-updating)), and shows the button once the gadget has both.
+
 To save its battery, the gadget asks Nod for news only every 40 seconds or so once its
-screen has been off for five minutes. **Find Me** in Nod can take about a
-minute to start. **Ring my gadget** in the app rings within seconds.
+screen has been off for five minutes. **Find Me** in Nod can take a
+minute or two to start. **Ring my gadget** in the app rings within seconds.
 
 Good to know:
 
@@ -290,6 +305,9 @@ sh Nod-Gadget/nod-server/add-gadget.sh ~/nod
 ```
 
 Your gadgets stay paired.
+
+**Only the add-on:** `git pull` in the `Nod-Gadget` folder, then run the script again.
+It replaces the older add-on by itself.
 
 ## 7. When something does not work
 

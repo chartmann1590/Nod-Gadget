@@ -41,8 +41,11 @@ esp_err_t nod_settings_load(void)
     nvs_get_i32(nvs, "volume", &g_settings.volume);
     nvs_get_i32(nvs, "bright", &g_settings.brightness);
     nvs_get_i32(nvs, "sleep", &g_settings.sleep_s);
+    uint8_t lock = 0;
+    nvs_get_u8(nvs, "lock", &lock);
     nvs_close(nvs);
     g_settings.paired = g_settings.device_token[0] != 0;
+    g_settings.owner_lock = lock && g_settings.paired;
     return ESP_OK;
 }
 
@@ -58,7 +61,19 @@ esp_err_t nod_settings_save(void)
     nvs_set_i32(nvs, "volume", g_settings.volume);
     nvs_set_i32(nvs, "bright", g_settings.brightness);
     nvs_set_i32(nvs, "sleep", g_settings.sleep_s);
+    nvs_set_u8(nvs, "lock", g_settings.owner_lock);
     err = nvs_commit(nvs);
+    nvs_close(nvs);
+    return err;
+}
+
+esp_err_t nod_lock_save(void)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(nvs, "lock", g_settings.owner_lock);
+    if (err == ESP_OK) err = nvs_commit(nvs);
     nvs_close(nvs);
     return err;
 }
@@ -66,6 +81,9 @@ esp_err_t nod_settings_save(void)
 void nod_forget_pairing(void)
 {
     g_settings.paired = false;
+    // Nothing left to protect, and the way back in for an owner without the
+    // phone: remove the gadget in Nod.
+    g_settings.owner_lock = false;
     g_settings.device_token[0] = g_settings.device_id[0] = 0;
     strlcpy(g_settings.selected_agent, NOD_AUTO_ID, sizeof(g_settings.selected_agent));
     nod_settings_save();
@@ -316,6 +334,7 @@ int nod_heartbeat(nod_conn_t *c, int battery)
     cJSON *j = cJSON_CreateObject();
     if (battery >= 0) cJSON_AddNumberToObject(j, "battery", battery);
     cJSON_AddNumberToObject(j, "rssi", net_rssi());
+    cJSON_AddBoolToObject(j, "locked", g_settings.owner_lock); // also tells Nod that we know how
     cJSON_AddStringToObject(j, "firmware", NOD_FIRMWARE_VERSION);
     return post_json(c, "/api/gadget/heartbeat", j, 15000);
 }
@@ -333,6 +352,10 @@ int nod_poll(nod_conn_t *c, nod_poll_t *out)
     {
         const char *type = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(it, "type"));
         if (type && !strcmp(type, "find_me")) str(it, "id", out->find_me_id, sizeof(out->find_me_id));
+        if (type && (!strcmp(type, "lock") || !strcmp(type, "unlock"))) { // the last one counts
+            str(it, "id", out->lock_id, sizeof(out->lock_id));
+            out->lock_on = type[0] == 'l';
+        }
         if (type && !strcmp(type, "screenshot")) str(it, "id", out->screenshot_id, sizeof(out->screenshot_id));
     }
     cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(res, "agents"))

@@ -36,6 +36,7 @@ CONTROL IT FROM YOUR PHONE
 
 FIND IT WHEN IT IS LOST
 • Make it ring when it is near
+• Lock it, so nobody else can use it until you unlock it
 • If you switch it on, the app saves where your phone was when it lost the gadget, even when the app is closed or not in use, and shows the place on a map. The place stays on your phone.
 
 PRIVATE
